@@ -27,13 +27,11 @@ async def _send_with_retries(
     """Вспомогательная функция асинхронной отправки с повторами."""
     data = json.dumps(payload).encode("utf-8")
     key = str(payload.get("entity_id", "")).encode("utf-8")
-    last_error: Exception | None = None
     for attempt in range(1, retries + 1):
         try:
             await producer.send_and_wait(topic, value=data, key=key)
             return
         except KafkaError:
-            last_error = None
             logger.exception("produce failed attempt=%s", attempt)
             await asyncio.sleep(0.5 * attempt)
         except Exception:

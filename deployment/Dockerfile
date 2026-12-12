@@ -10,10 +10,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+RUN useradd --system --create-home --uid 10001 app
+
+COPY --chown=app:app . .
 
 ENV PYTHONPATH=/app
 ENV PYTHONUNBUFFERED=1
+
+USER app
 
 EXPOSE 8000
 

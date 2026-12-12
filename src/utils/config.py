@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     redis_port: int = 6379
     redis_db: int = 0
 
-    kafka_bootstrap_servers: str = "localhost:9092"
+    kafka_bootstrap_servers: str = "localhost:29092"
     kafka_topic: str = "credit.events"
     kafka_group_id: str = "credit-scoring-consumers"
 

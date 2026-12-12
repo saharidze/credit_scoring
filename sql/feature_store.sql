@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS feature_store.entity_features (
     feature_name    TEXT NOT NULL,
     feature_value   DOUBLE PRECISION NOT NULL,
     event_ts        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (entity_id, feature_name, event_ts)
+    PRIMARY KEY (entity_id, feature_name)
 );
 
 CREATE INDEX IF NOT EXISTS idx_entity_features_entity
@@ -44,7 +44,9 @@ BEGIN
     SELECT id, 'num_open_loans', num_open_loans::DOUBLE PRECISION, NOW() FROM features.credit_features
     UNION ALL
     SELECT id, 'total_past_due', total_past_due::DOUBLE PRECISION, NOW() FROM features.credit_features
-    ON CONFLICT DO NOTHING;
+    ON CONFLICT (entity_id, feature_name) DO UPDATE SET
+        feature_value = EXCLUDED.feature_value,
+        event_ts = EXCLUDED.event_ts;
 
     GET DIAGNOSTICS inserted_count = ROW_COUNT;
 

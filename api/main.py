@@ -80,7 +80,11 @@ def score(request: ScoreRequest) -> ScoreResponse:
     features = request.model_dump()
     entity_id = features.pop("entity_id", None)
     if entity_id is not None:
-        cached = online_fs.get_features(int(entity_id))
+        try:
+            cached = online_fs.get_features(int(entity_id))
+        except Exception:
+            logger.exception("online feature store unavailable, using request values")
+            cached = None
         if cached:
             for key in (
                 "revolving_util",
@@ -88,30 +92,23 @@ def score(request: ScoreRequest) -> ScoreResponse:
                 "monthly_income",
                 "age",
                 "num_open_loans",
-                "total_past_due",
-                "income_per_dependent",
-                "high_util_flag",
             ):
                 if key in cached and cached[key] is not None:
                     features[key] = cached[key]
 
-    if features.get("income_per_dependent") is None:
-        features["income_per_dependent"] = features["monthly_income"] / max(
-            features["num_dependents"], 1
-        )
-    if features.get("total_past_due") is None:
-        features["total_past_due"] = (
-            features["past_due_30_59"]
-            + features["times_90_late"]
-            + features["past_due_60_89"]
-        )
-    if features.get("high_util_flag") is None:
-        features["high_util_flag"] = int(features["revolving_util"] > 0.7)
+    features["income_per_dependent"] = features["monthly_income"] / max(
+        features["num_dependents"], 1
+    )
+    features["total_past_due"] = (
+        features["past_due_30_59"] + features["times_90_late"] + features["past_due_60_89"]
+    )
+    features["high_util_flag"] = int(features["revolving_util"] > 0.7)
 
     payload = {col: float(features[col]) for col in FEATURE_COLUMNS}
     try:
-        proba, latency_ms = predict_proba_one(payload)
-        model_name = str(_get_bundle()["model_name"])
+        bundle = _get_bundle()
+        proba, latency_ms = predict_proba_one(payload, bundle=bundle)
+        model_name = str(bundle["model_name"])
     except FileNotFoundError:
         raise HTTPException(status_code=503, detail="model unavailable") from None
     except Exception:

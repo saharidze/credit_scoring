@@ -58,7 +58,8 @@ def fairness_by_age(
     """Функция оценки fairness: разброс FPR по age-бакетам."""
     buckets = pd.cut(
         ages,
-        bins=[0, 30, 45, 60, 120],
+        bins=[0, 30, 45, 60, 121],
+        right=False,
         labels=["18-29", "30-44", "45-59", "60+"],
     )
     fprs: dict[str, float] = {}
@@ -70,7 +71,6 @@ def fairness_by_age(
         yp = y_pred[mask]
         negatives = yt == 0
         if negatives.sum() == 0:
-            fprs[name] = 0.0
             continue
         fprs[name] = float(((yp[negatives] == 1).sum()) / negatives.sum())
     if not fprs:
@@ -257,9 +257,12 @@ def load_model_bundle(path: Path | None = None) -> dict[str, Any]:
     return bundle
 
 
-def predict_proba_one(features: dict[str, float]) -> tuple[float, float]:
+def predict_proba_one(
+    features: dict[str, float],
+    bundle: dict[str, Any] | None = None,
+) -> tuple[float, float]:
     """Функция инференса одного клиента: (proba, latency_ms)."""
-    bundle = load_model_bundle()
+    bundle = bundle or load_model_bundle()
     columns = bundle["feature_columns"]
     row = pd.DataFrame([[features[c] for c in columns]], columns=columns)
     started = time.perf_counter()

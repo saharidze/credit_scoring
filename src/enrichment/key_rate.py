@@ -26,9 +26,8 @@ def fetch_key_rate(timeout: float = 10.0) -> float:
         response.raise_for_status()
         soup = BeautifulSoup(response.text, "lxml")
         text = soup.get_text(" ", strip=True)
-        # Values look like 16,00 or 16.00
-        matches = re.findall(r"(\d{1,2}[.,]\d{1,2})\s*%?", text)
-        for raw in matches[:20]:
+        # Table rows: "DD.MM.YYYY 16,00" — ставка идёт после даты
+        for raw in re.findall(r"\d{2}\.\d{2}\.\d{4}\s+(\d{1,2}[.,]\d{1,2})", text)[:20]:
             value = float(raw.replace(",", "."))
             if 0 < value < 40:
                 return value

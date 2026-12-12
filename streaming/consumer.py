@@ -65,7 +65,7 @@ def persist_event(event: dict[str, Any]) -> None:
 
 
 async def consume_forever(max_messages: int | None = None) -> int:
-    """Функция consumer group: commit offset только после записи в store."""
+    """Функция consumer group: commit offset только после записи в store; poison-сообщения пропускаются."""
     settings = get_settings()
     consumer = AIOKafkaConsumer(
         settings.kafka_topic,
@@ -78,9 +78,17 @@ async def consume_forever(max_messages: int | None = None) -> int:
     processed = 0
     try:
         async for msg in consumer:
-            event = json.loads(msg.value.decode("utf-8"))
-            persist_event(event)
             tp = TopicPartition(msg.topic, msg.partition)
+            try:
+                event = json.loads(msg.value.decode("utf-8"))
+                await asyncio.to_thread(persist_event, event)
+            except (ValueError, KeyError, TypeError):
+                # poison message: пропуск + commit, иначе consumer застрянет навсегда
+                logger.exception(
+                    "poison message skipped partition=%s offset=%s", msg.partition, msg.offset
+                )
+                await consumer.commit({tp: msg.offset + 1})
+                continue
             await consumer.commit({tp: msg.offset + 1})
             processed += 1
             logger.info("processed entity_id=%s offset=%s", event.get("entity_id"), msg.offset)

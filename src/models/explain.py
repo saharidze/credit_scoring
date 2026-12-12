@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import numpy as np
 import pandas as pd
+from sklearn.inspection import permutation_importance
 
 from src.data.clean import FEATURE_COLUMNS
 from src.models.train import load_model_bundle, prepare_xy
+
+logger = logging.getLogger(__name__)
 
 
 def feature_importance(limit: int = 5000) -> dict[str, float]:
     """Функция важности признаков (model-native или permutation proxy)."""
     bundle = load_model_bundle()
     model = bundle["model"]
-    x, _ = prepare_xy(limit=limit)
+    x, y = prepare_xy(limit=limit)
     x = x[FEATURE_COLUMNS]
 
     estimator = model
@@ -27,7 +31,9 @@ def feature_importance(limit: int = 5000) -> dict[str, float]:
     elif hasattr(estimator, "coef_"):
         values = np.abs(np.ravel(estimator.coef_))
     else:
-        values = np.ones(len(FEATURE_COLUMNS)) / len(FEATURE_COLUMNS)
+        values = permutation_importance(
+            model, x, y, scoring="roc_auc", n_repeats=5, random_state=42
+        ).importances_mean
 
     return {
         name: float(val)
@@ -66,4 +72,5 @@ def shap_summary(limit: int = 1000) -> dict[str, Any]:
         }
         return {"available": True, "mean_abs_shap": mean_abs}
     except Exception:
+        logger.exception("shap summary failed, using feature_importance")
         return {"available": False, "mean_abs_shap": feature_importance(limit)}
