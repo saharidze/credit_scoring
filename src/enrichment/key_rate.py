@@ -1,0 +1,37 @@
+"""Модуль обогащения ключевой ставкой (web scrape / fallback)."""
+
+from __future__ import annotations
+
+import logging
+import re
+
+import requests
+from bs4 import BeautifulSoup
+
+logger = logging.getLogger(__name__)
+
+# CBR key rate page (public)
+CBR_URL = "https://www.cbr.ru/hd_base/KeyRate/"
+DEFAULT_KEY_RATE = 16.0
+
+
+def fetch_key_rate(timeout: float = 10.0) -> float:
+    """Функция получения ключевой ставки ЦБ РФ со страницы или fallback."""
+    try:
+        response = requests.get(
+            CBR_URL,
+            timeout=timeout,
+            headers={"User-Agent": "credit-scoring-homework/1.0"},
+        )
+        response.raise_for_status()
+        soup = BeautifulSoup(response.text, "lxml")
+        text = soup.get_text(" ", strip=True)
+        # Values look like 16,00 or 16.00
+        matches = re.findall(r"(\d{1,2}[.,]\d{1,2})\s*%?", text)
+        for raw in matches[:20]:
+            value = float(raw.replace(",", "."))
+            if 0 < value < 40:
+                return value
+    except Exception:
+        logger.exception("key_rate scrape failed, using default")
+    return DEFAULT_KEY_RATE
