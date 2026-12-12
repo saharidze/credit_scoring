@@ -1,0 +1,69 @@
+"""Модуль интерпретируемости и fairness-отчёта."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from src.data.clean import FEATURE_COLUMNS
+from src.models.train import load_model_bundle, prepare_xy
+
+
+def feature_importance(limit: int = 5000) -> dict[str, float]:
+    """Функция важности признаков (model-native или permutation proxy)."""
+    bundle = load_model_bundle()
+    model = bundle["model"]
+    x, _ = prepare_xy(limit=limit)
+    x = x[FEATURE_COLUMNS]
+
+    estimator = model
+    if hasattr(model, "named_steps") and "clf" in model.named_steps:
+        estimator = model.named_steps["clf"]
+
+    if hasattr(estimator, "feature_importances_"):
+        values = estimator.feature_importances_
+    elif hasattr(estimator, "coef_"):
+        values = np.abs(np.ravel(estimator.coef_))
+    else:
+        values = np.ones(len(FEATURE_COLUMNS)) / len(FEATURE_COLUMNS)
+
+    return {
+        name: float(val)
+        for name, val in sorted(
+            zip(FEATURE_COLUMNS, values), key=lambda item: item[1], reverse=True
+        )
+    }
+
+
+def shap_summary(limit: int = 1000) -> dict[str, Any]:
+    """Функция краткого SHAP summary (mean |shap|)."""
+    try:
+        import shap
+    except ImportError:
+        return {"available": False, "mean_abs_shap": feature_importance(limit)}
+
+    bundle = load_model_bundle()
+    model = bundle["model"]
+    x, _ = prepare_xy(limit=limit)
+    x = x[FEATURE_COLUMNS]
+    sample = x.sample(n=min(200, len(x)), random_state=42)
+
+    try:
+        if hasattr(model, "named_steps"):
+            # linear / pipeline → LinearExplainer or Kernel
+            explainer = shap.Explainer(model.predict_proba, sample)
+            explanation = explainer(sample)
+            values = np.abs(explanation.values[..., 1]).mean(axis=0)
+        else:
+            explainer = shap.TreeExplainer(model)
+            values = np.abs(explainer.shap_values(sample)[1]).mean(axis=0)
+            if isinstance(values, list):
+                values = np.abs(np.array(values)).mean(axis=0)
+        mean_abs = {
+            name: float(val) for name, val in zip(FEATURE_COLUMNS, np.ravel(values))
+        }
+        return {"available": True, "mean_abs_shap": mean_abs}
+    except Exception:
+        return {"available": False, "mean_abs_shap": feature_importance(limit)}
