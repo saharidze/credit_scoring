@@ -19,9 +19,11 @@ data/processed/features.parquet
 data/raw/*
 !data/raw/.gitkeep
 data/raw/_kaggle/
-data/processed/*.joblib
 data/processed/*.pkl
 !data/processed/.gitkeep
+!data/processed/model.joblib
+!data/processed/preprocessor.joblib
+!data/processed/metrics.json
 !data/samples/
 .ipynb_checkpoints/
 *.parquet
