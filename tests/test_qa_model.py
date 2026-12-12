@@ -65,7 +65,8 @@ def test_recorded_best_auc_above_threshold() -> None:
 @pytest.mark.skipif(not FEATURES_PATH.exists(), reason="features.parquet отсутствует")
 def test_real_model_auc_on_features_sample() -> None:
     bundle = load_model_bundle(MODEL_PATH)
-    frame = pd.read_parquet(FEATURES_PATH).sample(n=20000, random_state=0)
+    full = pd.read_parquet(FEATURES_PATH)
+    frame = full.sample(n=min(20000, len(full)), random_state=0)
     proba = bundle["model"].predict_proba(frame[FEATURE_COLUMNS])[:, 1]
     assert roc_auc_score(frame[TARGET_COLUMN], proba) >= MIN_AUC
 
