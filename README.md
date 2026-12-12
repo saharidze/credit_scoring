@@ -37,6 +37,8 @@ uvicorn api.main:app --reload --port 8000
 
 ### Docker (весь стек)
 
+Нужен запущенный Docker Desktop / daemon.
+
 ```bash
 cd deployment
 docker compose up -d --build postgres redis kafka api
