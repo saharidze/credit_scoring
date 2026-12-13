@@ -80,7 +80,7 @@ pytest
 - [docs/requirements.md](docs/requirements.md) — требования и гипотезы
 - [docs/architecture.md](docs/architecture.md) — архитектура
 - [docs/report.md](docs/report.md) / [docs/report.pdf](docs/report.pdf)
-- [docs/presentation.md](docs/presentation.md) / [docs/presentation.pdf](docs/presentation.pdf)
+- [docs/presentation.pptx](docs/presentation.pptx) — канон для защиты (14 слайдов); сборка: `python scripts/build_presentation_pptx.py`
 
 ## Лицензия данных
 
