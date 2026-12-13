@@ -1,229 +1,373 @@
-"""Модуль сборки презентации защиты Credit Scoring в PPTX."""
+"""Модуль сборки презентации в стиле Blueprint (чертёж)."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
+from PIL import Image, ImageDraw
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import PP_ALIGN
 from pptx.util import Inches, Pt
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "presentation.pptx"
-ARCH = ROOT / "docs" / "architecture.png"
+GRID = ROOT / "docs" / "blueprint_grid.png"
 METRICS = ROOT / "data" / "processed" / "metrics.json"
 
-NAVY = RGBColor(0x1F, 0x4E, 0x79)
-DARK = RGBColor(0x22, 0x22, 0x22)
-GRAY = RGBColor(0x55, 0x55, 0x55)
-ACCENT = RGBColor(0x2E, 0x75, 0xB6)
+INK = RGBColor(0x0B, 0x3A, 0x5C)
+INK_SOFT = RGBColor(0x2A, 0x5F, 0x82)
+LINE = RGBColor(0x7A, 0xA3, 0xBF)
 WHITE = RGBColor(0xFF, 0xFF, 0xFF)
 
+SLIDE_W = Inches(13.333)
+SLIDE_H = Inches(7.5)
+TOTAL = 13
 
-def _set_run(run, size: int, bold: bool = False, color=DARK) -> None:
+
+def make_grid() -> Path:
+    """Функция генерации фоновой сетки чертежа."""
+    w, h = 1920, 1080
+    img = Image.new("RGB", (w, h), (244, 248, 251))
+    draw = ImageDraw.Draw(img)
+    step = 40
+    for x in range(0, w, step):
+        draw.line([(x, 0), (x, h)], fill=(210, 224, 235), width=1)
+    for y in range(0, h, step):
+        draw.line([(0, y), (w, y)], fill=(210, 224, 235), width=1)
+    draw.rectangle([24, 24, w - 25, h - 25], outline=(122, 163, 191), width=2)
+    GRID.parent.mkdir(parents=True, exist_ok=True)
+    img.save(GRID, quality=95)
+    return GRID
+
+
+def set_run(run, size: int, bold: bool = False, color=INK, font: str = "Calibri") -> None:
     run.font.size = Pt(size)
     run.font.bold = bold
     run.font.color.rgb = color
-    run.font.name = "Calibri"
+    run.font.name = font
 
 
-def add_title_bar(slide, title: str) -> None:
+def add_bg(slide, prs: Presentation) -> None:
+    slide.shapes.add_picture(str(GRID), 0, 0, width=prs.slide_width, height=prs.slide_height)
+
+
+def add_crosshair(slide, left, top, size=0.18) -> None:
+    arm = Inches(size)
+    thick = Pt(1.5)
     shape = slide.shapes.add_shape(
-        MSO_SHAPE.RECTANGLE,
-        Inches(0),
-        Inches(0),
-        Inches(13.333),
-        Inches(0.9),
+        MSO_SHAPE.RECTANGLE, left, top + arm / 2 - Pt(0.75), arm, thick
     )
     shape.fill.solid()
-    shape.fill.fore_color.rgb = NAVY
+    shape.fill.fore_color.rgb = INK
     shape.line.fill.background()
-    tf = shape.text_frame
-    tf.clear()
-    p = tf.paragraphs[0]
+    shape = slide.shapes.add_shape(
+        MSO_SHAPE.RECTANGLE, left + arm / 2 - Pt(0.75), top, thick, arm
+    )
+    shape.fill.solid()
+    shape.fill.fore_color.rgb = INK
+    shape.line.fill.background()
+
+
+def add_header(slide, title: str, meta_right: str) -> None:
+    box = slide.shapes.add_textbox(Inches(0.55), Inches(0.35), Inches(8.5), Inches(0.7))
+    p = box.text_frame.paragraphs[0]
     run = p.add_run()
-    run.text = title
-    _set_run(run, 24, bold=True, color=WHITE)
-    p.alignment = PP_ALIGN.LEFT
-    tf.margin_left = Inches(0.4)
+    run.text = title.upper()
+    set_run(run, 28, bold=True, color=INK, font="Consolas")
+
+    meta = slide.shapes.add_textbox(Inches(8.2), Inches(0.4), Inches(4.5), Inches(0.55))
+    p = meta.text_frame.paragraphs[0]
+    p.alignment = PP_ALIGN.RIGHT
+    run = p.add_run()
+    run.text = meta_right
+    set_run(run, 11, color=INK_SOFT, font="Consolas")
+
+    line = slide.shapes.add_shape(
+        MSO_SHAPE.RECTANGLE, Inches(0.55), Inches(1.0), Inches(12.2), Pt(1.5)
+    )
+    line.fill.solid()
+    line.fill.fore_color.rgb = INK
+    line.line.fill.background()
+    add_crosshair(slide, Inches(0.35), Inches(0.28))
+    add_crosshair(slide, Inches(12.8), Inches(0.28))
 
 
-def add_bullets(slide, lines: list[str], top: float = 1.2, left: float = 0.5, width: float = 12.3) -> None:
-    box = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(5.8))
+def add_footer(slide, page: int) -> None:
+    line = slide.shapes.add_shape(
+        MSO_SHAPE.RECTANGLE, Inches(0.55), Inches(7.05), Inches(12.2), Pt(1)
+    )
+    line.fill.solid()
+    line.fill.fore_color.rgb = LINE
+    line.line.fill.background()
+
+    left = slide.shapes.add_textbox(Inches(0.55), Inches(7.12), Inches(8), Inches(0.3))
+    p = left.text_frame.paragraphs[0]
+    run = p.add_run()
+    run.text = "CREDIT SCORING  ·  VARIANT B  ·  ML ARCHITECTURE DEFENSE  ·  VER. 2.0"
+    set_run(run, 10, color=INK_SOFT, font="Consolas")
+
+    right = slide.shapes.add_textbox(Inches(9.5), Inches(7.12), Inches(3.3), Inches(0.3))
+    p = right.text_frame.paragraphs[0]
+    p.alignment = PP_ALIGN.RIGHT
+    run = p.add_run()
+    run.text = f"SLIDE {page:02d} / {TOTAL:02d}"
+    set_run(run, 10, color=INK_SOFT, font="Consolas")
+
+
+def add_bullets(slide, lines: list[str], top: float = 1.3, size: int = 18) -> None:
+    box = slide.shapes.add_textbox(Inches(0.7), Inches(top), Inches(12), Inches(5.4))
     tf = box.text_frame
     tf.word_wrap = True
     for i, line in enumerate(lines):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
-        p.text = line
-        p.level = 0
-        p.space_after = Pt(10)
-        for run in p.runs:
-            _set_run(run, 20, color=DARK)
+        run = p.add_run()
+        run.text = f"▸  {line}"
+        set_run(run, size, color=INK)
+        p.space_after = Pt(12)
 
 
-def add_footer(slide, page: int, total: int = 14) -> None:
-    box = slide.shapes.add_textbox(Inches(0.4), Inches(7.1), Inches(12.5), Inches(0.3))
-    p = box.text_frame.paragraphs[0]
+def add_kpi(slide, label: str, value: str, left: float, top: float, width: float = 3.6) -> None:
+    card = slide.shapes.add_shape(
+        MSO_SHAPE.ROUNDED_RECTANGLE,
+        Inches(left),
+        Inches(top),
+        Inches(width),
+        Inches(1.55),
+    )
+    card.fill.solid()
+    card.fill.fore_color.rgb = WHITE
+    card.line.color.rgb = INK
+    card.line.width = Pt(1.25)
+    tf = card.text_frame
+    tf.clear()
+    p = tf.paragraphs[0]
+    p.alignment = PP_ALIGN.CENTER
     run = p.add_run()
-    run.text = f"Credit Scoring · Вариант В · {page}/{total}"
-    _set_run(run, 12, color=GRAY)
+    run.text = value
+    set_run(run, 36, bold=True, color=INK, font="Consolas")
+    p2 = tf.add_paragraph()
+    p2.alignment = PP_ALIGN.CENTER
+    run2 = p2.add_run()
+    run2.text = label
+    set_run(run2, 12, color=INK_SOFT, font="Consolas")
 
 
-def blank_slide(prs: Presentation):
-    return prs.slides.add_slide(prs.slide_layouts[6])  # blank
-
-
-def add_table(slide, rows: list[list[str]], left: float, top: float, width: float, height: float) -> None:
-    table = slide.shapes.add_table(len(rows), len(rows[0]), Inches(left), Inches(top), Inches(width), Inches(height)).table
+def add_table(slide, rows: list[list[str]], left, top, width, height) -> None:
+    table = slide.shapes.add_table(
+        len(rows),
+        len(rows[0]),
+        Inches(left),
+        Inches(top),
+        Inches(width),
+        Inches(height),
+    ).table
     for r, row in enumerate(rows):
         for c, val in enumerate(row):
             cell = table.cell(r, c)
             cell.text = val
             for p in cell.text_frame.paragraphs:
                 for run in p.runs:
-                    _set_run(run, 14, bold=(r == 0), color=DARK)
+                    set_run(
+                        run,
+                        13,
+                        bold=(r == 0),
+                        color=WHITE if r == 0 else INK,
+                        font="Consolas",
+                    )
+            cell.fill.solid()
             if r == 0:
-                cell.fill.solid()
-                cell.fill.fore_color.rgb = RGBColor(0xD6, 0xE3, 0xF0)
+                cell.fill.fore_color.rgb = INK
+            elif r % 2 == 0:
+                cell.fill.fore_color.rgb = RGBColor(0xE3, 0xEE, 0xF5)
+            else:
+                cell.fill.fore_color.rgb = WHITE
+
+
+def flow_box(slide, text: str, left, top, width=2.1, height=1.0):
+    shape = slide.shapes.add_shape(
+        MSO_SHAPE.ROUNDED_RECTANGLE,
+        Inches(left),
+        Inches(top),
+        Inches(width),
+        Inches(height),
+    )
+    shape.fill.solid()
+    shape.fill.fore_color.rgb = WHITE
+    shape.line.color.rgb = INK
+    shape.line.width = Pt(1.5)
+    tf = shape.text_frame
+    tf.word_wrap = True
+    p = tf.paragraphs[0]
+    p.alignment = PP_ALIGN.CENTER
+    run = p.add_run()
+    run.text = text
+    set_run(run, 12, bold=True, color=INK, font="Consolas")
+    return shape
+
+
+def arrow(slide, x1, y1, x2, y2) -> None:
+    connector = slide.shapes.add_connector(
+        MSO_CONNECTOR.STRAIGHT,
+        Inches(x1),
+        Inches(y1),
+        Inches(x2),
+        Inches(y2),
+    )
+    connector.line.color.rgb = INK
+    connector.line.width = Pt(2)
+
+
+def blank(prs):
+    return prs.slides.add_slide(prs.slide_layouts[6])
 
 
 def main() -> None:
+    make_grid()
     metrics = json.loads(METRICS.read_text(encoding="utf-8"))
     results = metrics["results"]
     fi = metrics.get("feature_importance", {})
     h1 = metrics.get("hypothesis_h1", {})
-    fair = results.get("hist_gbm_tuned", {}).get("fairness", {})
+    fair = results["hist_gbm_tuned"]["fairness"]
 
     prs = Presentation()
-    prs.slide_width = Inches(13.333)
-    prs.slide_height = Inches(7.5)
+    prs.slide_width = SLIDE_W
+    prs.slide_height = SLIDE_H
 
-    # 1 Title
-    s = blank_slide(prs)
-    bar = s.shapes.add_shape(
-        MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(13.333), Inches(7.5)
+    s = blank(prs)
+    add_bg(s, prs)
+    frame = s.shapes.add_shape(
+        MSO_SHAPE.RECTANGLE, Inches(0.7), Inches(1.6), Inches(11.9), Inches(4.2)
     )
-    bar.fill.solid()
-    bar.fill.fore_color.rgb = NAVY
-    bar.line.fill.background()
-    title = s.shapes.add_textbox(Inches(0.8), Inches(2.2), Inches(11.5), Inches(1.2))
+    frame.fill.background()
+    frame.line.color.rgb = INK
+    frame.line.width = Pt(2)
+    title = s.shapes.add_textbox(Inches(1.0), Inches(2.1), Inches(11), Inches(1))
     p = title.text_frame.paragraphs[0]
     run = p.add_run()
-    run.text = "Credit Scoring"
-    _set_run(run, 44, bold=True, color=WHITE)
-    sub = s.shapes.add_textbox(Inches(0.8), Inches(3.5), Inches(11.5), Inches(2))
+    run.text = "CREDIT SCORING"
+    set_run(run, 44, bold=True, color=INK, font="Consolas")
+    sub = s.shapes.add_textbox(Inches(1.0), Inches(3.2), Inches(11), Inches(2))
     tf = sub.text_frame
     for i, line in enumerate(
         [
-            "Вариант В · Банковская сфера",
-            "Give Me Some Credit → оценка кредитоспособности",
-            "Итоговая аттестация · Инженер-архитектор ИИ",
+            "VARIANT B  ·  BANKING  ·  GIVE ME SOME CREDIT",
+            "ML SYSTEM DEFENSE  ·  DATA → MODEL → FEATURE STORE → STREAM → API",
+            "AUC ≥ 0.75  ·  LATENCY < 200 ms  ·  INTERPRETABLE  ·  FAIRNESS AUDIT",
         ]
     ):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         run = p.add_run()
         run.text = line
-        _set_run(run, 22, color=WHITE)
+        set_run(run, 16, color=INK_SOFT, font="Consolas")
+        p.space_after = Pt(8)
     add_footer(s, 1)
 
-    # 2 Business
-    s = blank_slide(prs)
-    add_title_bar(s, "1. Бизнес-задача")
+    s = blank(prs)
+    add_bg(s, prs)
+    add_header(s, "Задача", "SPEC  ·  BUSINESS REQUIREMENTS")
     add_bullets(
         s,
         [
-            "Предсказать вероятность серьёзной просрочки (SeriousDlqin2yrs)",
-            "Решение approve / decline по заявке",
-            "Регуляторно: интерпретируемость + fairness по age",
-            "SLA инференса: < 200 ms на одного клиента",
-            "Целевой AUC-ROC ≥ 0.75",
+            "Предсказать SeriousDlqin2yrs → решение approve / decline",
+            "Цели: AUC-ROC ≥ 0.75, интерпретируемость, контроль fairness по age",
+            "SLA: инференс одного клиента < 200 ms",
+            "Контур: ETL → слои PG → Feature Store → Kafka → FastAPI",
         ],
     )
     add_footer(s, 2)
 
-    # 3 Requirements
-    s = blank_slide(prs)
-    add_title_bar(s, "2. Требования и метрики")
-    add_bullets(
-        s,
+    s = blank(prs)
+    add_bg(s, prs)
+    add_header(s, "Архитектура", "DRAWING  ·  SYSTEM BLUEPRINT")
+    nodes = [
+        (0.7, "CSV\nSOURCE"),
+        (3.2, "PostgreSQL\nLAYERS"),
+        (5.7, "Feature Store\nPG + Redis"),
+        (8.2, "Kafka\nEVENTS"),
+        (10.7, "FastAPI\n/v1/score"),
+    ]
+    y = 2.6
+    for i, (x, label) in enumerate(nodes):
+        flow_box(s, label, x, y, width=2.15, height=1.15)
+        if i < len(nodes) - 1:
+            arrow(s, x + 2.15, y + 0.55, nodes[i + 1][0], y + 0.55)
+    note = s.shapes.add_textbox(Inches(0.7), Inches(4.2), Inches(12), Inches(2.2))
+    tf = note.text_frame
+    for i, line in enumerate(
         [
-            "ФР: ETL, слои PG, обучение, Feature Store, Kafka, FastAPI",
-            "НФР: публичный стек, Docker Compose, тесты > 60%, probes",
-            "ML: AUC, Precision/Recall/F1, FPR gap по age, latency",
-            "Сдача: GitHub-репозиторий + PDF-отчёт + презентация",
-        ],
-    )
+            "СЛОИ: raw → cleaned → features → enriched (+ key_rate)",
+            "ONLINE FS: Redis lookup с timeout 50 ms и degrade на request",
+            "STREAM: consumer commit offset только после записи в PG + Redis",
+            "ARTIFACT: model.joblib  ·  probes: /healthcheck /readycheck",
+        ]
+    ):
+        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+        run = p.add_run()
+        run.text = f"▸  {line}"
+        set_run(run, 15, color=INK, font="Consolas")
+        p.space_after = Pt(8)
     add_footer(s, 3)
 
-    # 4 Architecture
-    s = blank_slide(prs)
-    add_title_bar(s, "3. Архитектура решения")
-    if ARCH.exists():
-        s.shapes.add_picture(str(ARCH), Inches(0.6), Inches(1.15), width=Inches(12.1))
-    else:
-        add_bullets(
-            s,
-            [
-                "CSV → PG raw/cleaned/features/enriched",
-                "Offline FS (PG) → Online FS (Redis)",
-                "Train → model.joblib → FastAPI /v1/score",
-                "Kafka producer/consumer, commit после записи в store",
-            ],
-        )
-    add_footer(s, 4)
-
-    # 5 Data
-    s = blank_slide(prs)
-    add_title_bar(s, "4. Данные и подготовка")
+    s = blank(prs)
+    add_bg(s, prs)
+    add_header(s, "Данные", "DATASET  ·  GIVE ME SOME CREDIT")
+    add_kpi(s, "ЗАЯВОК", "150 000", 0.7, 1.4)
+    add_kpi(s, "DEFAULT RATE", "~6.7%", 4.7, 1.4)
+    add_kpi(s, "FEATURES", "13", 8.7, 1.4)
     add_bullets(
         s,
         [
-            "Датасет: Give Me Some Credit — 150 000 заявок",
-            "Дисбаланс целевой: ~6.7% дефолтов",
-            "Проблемы: NaN MonthlyIncome/Dependents, outliers utilization/debt",
-            "Слои: raw → cleaned → features → enriched (+ key_rate ЦБ)",
-            "Derived: income_per_dependent, total_past_due, high_util_flag",
+            "Проблемы: NaN дохода/dependents, outliers utilization & debt_ratio",
+            "Очистка + clip по MODEL_CLIP_SPECS (train = serve)",
+            "Derived: total_past_due, income_per_dependent, high_util_flag",
         ],
+        top=3.3,
+        size=17,
+    )
+    add_footer(s, 4)
+
+    s = blank(prs)
+    add_bg(s, prs)
+    add_header(s, "Гипотезы", "EXPERIMENT PLAN  ·  H1 H2 H3")
+    rows = [
+        ["ID", "ГИПОТЕЗА", "ВЕРДИКТ"],
+        ["H1", "util + past-due > demographics", "CONFIRMED"],
+        ["H2", "HistGBM > LogReg, latency < 200 ms", "CONFIRMED"],
+        ["H3", f"FPR gap по age < 0.15 (факт {fair['max_fpr_gap']:.2f})", "REJECTED"],
+    ]
+    add_table(s, rows, 0.7, 1.4, 12, 2.6)
+    add_bullets(
+        s,
+        [
+            "A/B: control = LogReg v1  ·  challenger = HistGBM tuned",
+            "Shadow traffic через Kafka topic credit.events",
+        ],
+        top=4.4,
+        size=16,
     )
     add_footer(s, 5)
 
-    # 6 Hypotheses
-    s = blank_slide(prs)
-    add_title_bar(s, "5. Гипотезы экспериментов")
+    s = blank(prs)
+    add_bg(s, prs)
+    add_header(s, "Эксперименты", "MODELS  ·  TRAIN / HPO")
     add_bullets(
         s,
         [
-            "H1: utilization + past-due важнее demographics — подтверждена",
-            "H2: HistGBM > LogReg по AUC при latency < 200 ms — подтверждена",
-            "H3: FPR gap по age < 0.15 после балансировки — не подтверждена",
-            f"FPR gap финальной модели ≈ {fair.get('max_fpr_gap', 0):.2f}",
-            "A/B: control=LogReg v1 vs challenger=HistGBM tuned (shadow via Kafka)",
+            "Baseline: Logistic Regression (class_weight=balanced)",
+            "Кандидаты: Random Forest, HistGradientBoosting",
+            "HPO: RandomizedSearchCV, scoring=roc_auc, CV=3",
+            "Split 80/20 stratify  ·  выбор по AUC + latency + interpretability",
         ],
     )
     add_footer(s, 6)
 
-    # 7 Experiments
-    s = blank_slide(prs)
-    add_title_bar(s, "6. Эксперименты с моделями")
-    add_bullets(
-        s,
-        [
-            "Baseline: Logistic Regression (balanced)",
-            "+ Random Forest, HistGradientBoosting",
-            "HPO: RandomizedSearchCV по HistGBM (CV=3, scoring=roc_auc)",
-            "Train/Test 80/20, stratify по целевой",
-            "Выбор финала: AUC + latency + interpretability",
-        ],
-    )
-    add_footer(s, 7)
-
-    # 8 Results table
-    s = blank_slide(prs)
-    add_title_bar(s, "7. Результаты сравнения")
-    rows = [["Модель", "AUC-ROC", "Infer ms", "FPR gap"]]
+    s = blank(prs)
+    add_bg(s, prs)
+    add_header(s, "Результаты", "METRICS  ·  HOLDOUT 20%")
+    rows = [["MODEL", "AUC-ROC", "INFER ms", "FPR GAP"]]
     for name in ("logreg", "random_forest", "hist_gbm", "hist_gbm_tuned"):
         r = results[name]
         rows.append(
@@ -234,115 +378,122 @@ def main() -> None:
                 f"{r.get('fairness', {}).get('max_fpr_gap', 0):.2f}",
             ]
         )
-    add_table(s, rows, 1.5, 1.4, 10, 3.2)
-    note = s.shapes.add_textbox(Inches(0.6), Inches(5.0), Inches(12), Inches(1.5))
+    add_table(s, rows, 0.7, 1.35, 12, 3.2)
+    note = s.shapes.add_textbox(Inches(0.7), Inches(4.8), Inches(12), Inches(1.5))
     tf = note.text_frame
     for i, line in enumerate(
         [
-            f"Финальная модель: {metrics['best_model']}  ·  AUC = {metrics['best_auc']:.4f}  (≥ 0.75)",
-            "Порог ТЗ выполнен. H2 подтверждена. H3 — ограничение (нужна калибровка порогов).",
+            f"FINAL = {metrics['best_model']}   AUC = {metrics['best_auc']:.4f}   (≥ 0.75 PASS)",
+            "H2 PASS  ·  H3 FAIL (честный отчёт, нужна калибровка порогов)",
         ]
     ):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         run = p.add_run()
         run.text = line
-        _set_run(run, 18, bold=(i == 0), color=DARK)
-    add_footer(s, 8)
+        set_run(run, 16, bold=(i == 0), color=INK, font="Consolas")
+    add_footer(s, 7)
 
-    # 9 Interpretability
-    s = blank_slide(prs)
-    add_title_bar(s, "8. Интерпретируемость (H1)")
-    rows = [["Признак", "Permutation ΔAUC"]]
+    s = blank(prs)
+    add_bg(s, prs)
+    add_header(s, "Интерпретируемость", "PERMISSION IMPORTANCE  ·  H1")
+    rows = [["FEATURE", "ΔAUC"]]
     for name, val in list(fi.items())[:5]:
         rows.append([name, f"{val:.4f}"])
-    add_table(s, rows, 1.5, 1.4, 10, 3.0)
-    note = s.shapes.add_textbox(Inches(0.6), Inches(4.8), Inches(12), Inches(1.5))
-    tf = note.text_frame
-    top = ", ".join(h1.get("top_features", list(fi.keys())[:5]))
-    for i, line in enumerate(
-        [
-            f"Топ-признаки: {top}",
-            f"H1 confirmed = {h1.get('confirmed')}  ·  past_due + util сильнее age/dependents",
-        ]
-    ):
-        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+    add_table(s, rows, 0.7, 1.35, 7.5, 3.2)
+    add_kpi(s, "H1 STATUS", "PASS" if h1.get("confirmed") else "FAIL", 8.7, 1.5, 3.8)
+    box = s.shapes.add_textbox(Inches(8.7), Inches(3.3), Inches(3.8), Inches(2.5))
+    tf = box.text_frame
+    tf.word_wrap = True
+    p = tf.paragraphs[0]
+    run = p.add_run()
+    run.text = "TOP SIGNAL"
+    set_run(run, 12, color=INK_SOFT, font="Consolas")
+    for feat in h1.get("top_features", [])[:3]:
+        p = tf.add_paragraph()
         run = p.add_run()
-        run.text = line
-        _set_run(run, 18, color=DARK)
-    add_footer(s, 9)
+        run.text = f"▸ {feat}"
+        set_run(run, 14, color=INK, font="Consolas")
+    add_footer(s, 8)
 
-    # 10 Feature store
-    s = blank_slide(prs)
-    add_title_bar(s, "9. Feature Store и Streaming")
+    s = blank(prs)
+    add_bg(s, prs)
+    add_header(s, "Инфраструктура", "STORE  ·  STREAM  ·  API")
     add_bullets(
         s,
         [
-            "Offline: PostgreSQL feature_store (snapshot + entity_features, SQL backfill)",
-            "Online: Redis JSON по entity_id, timeout 50 ms, degrade на request",
-            "Enrichment: scrape ключевой ставки ЦБ → enriched.key_rate",
-            "Kafka topic credit.events: async producer с retries",
-            "Consumer group: persist PG+Redis → commit offset (poison skip)",
+            "Offline FS: PostgreSQL snapshot + UPSERT entity_features",
+            "Online FS: Redis JSON, socket_timeout=50ms",
+            "Kafka apache/kafka:3.9 — INTERNAL kafka:9092 / EXTERNAL localhost:29092",
+            "FastAPI: /v1/score + health/ready  ·  features_source в ответе",
+            "Docker Compose: postgres, redis, kafka, api (non-root USER)",
         ],
+    )
+    add_footer(s, 9)
+
+    s = blank(prs)
+    add_bg(s, prs)
+    add_header(s, "Качество", "TESTS  ·  DOCS  ·  PUBLIC STACK")
+    add_kpi(s, "COVERAGE", "~87%", 0.7, 1.5)
+    add_kpi(s, "THRESHOLD", ">60%", 4.7, 1.5)
+    add_kpi(s, "STACK", "PyPI", 8.7, 1.5)
+    add_bullets(
+        s,
+        [
+            "pytest: unit + API + feature store + streaming",
+            "docs/report.pdf + architecture.png + эта презентация",
+            "Без внутренних registry / service-kit",
+        ],
+        top=3.5,
+        size=17,
     )
     add_footer(s, 10)
 
-    # 11 API
-    s = blank_slide(prs)
-    add_title_bar(s, "10. API и развёртывание")
+    s = blank(prs)
+    add_bg(s, prs)
+    add_header(s, "Ограничения", "RISKS  ·  NEXT STEPS")
     add_bullets(
         s,
         [
-            "FastAPI: POST /v1/score, GET /healthcheck, GET /readycheck",
-            "Валидация Pydantic = clip-границы обучения (без train/serve skew)",
-            "Ответ: probability, decision, latency_ms (e2e), features_source",
-            "Docker Compose: postgres, redis, apache/kafka, api",
-            "Локальный smoke: approve ~50–80 ms на одном клиенте",
+            f"Fairness: max FPR gap ≈ {fair['max_fpr_gap']:.2f} — калибровка порогов / constraints",
+            "age в модели — осознанный trade-off interpretability vs fairness",
+            "Выбор модели по тому же holdout; ΔAUC топ-моделей < 0.001",
+            "key_rate в enriched, но не в FEATURE_COLUMNS",
+            "NEXT: cost-sensitive threshold, shadow A/B, drift monitoring",
         ],
     )
     add_footer(s, 11)
 
-    # 12 Quality
-    s = blank_slide(prs)
-    add_title_bar(s, "11. Качество и документация")
+    s = blank(prs)
+    add_bg(s, prs)
+    add_header(s, "Демо", "RUNBOOK  ·  LOCAL STAND")
     add_bullets(
         s,
         [
-            "pytest: unit + API + streaming/FS, coverage ≈ 87% (> 60%)",
-            "README, .gitignore, .env.example, осмысленные git-коммиты",
-            "docs/report.pdf, docs/architecture.png, эта презентация",
-            "Публичный стек: только PyPI + Docker Hub (без внутренних kit)",
+            "cd deployment && docker compose up -d postgres redis kafka",
+            "python -m src.etl_pipeline --limit 5000",
+            "uvicorn api.main:app --port 8000",
+            "POST /v1/score → probability, decision, latency_ms, features_source",
         ],
+        size=17,
     )
     add_footer(s, 12)
 
-    # 13 Limits
-    s = blank_slide(prs)
-    add_title_bar(s, "12. Ограничения и рекомендации")
+    s = blank(prs)
+    add_bg(s, prs)
+    add_header(s, "Итог", "SUMMARY  ·  Q&A")
+    add_kpi(s, "AUC", f"{metrics['best_auc']:.4f}", 0.7, 1.5)
+    add_kpi(s, "LATENCY", "<< 200 ms", 4.7, 1.5)
+    add_kpi(s, "H1 / H2", "PASS", 8.7, 1.5)
     add_bullets(
         s,
         [
-            "Fairness gap по age ≈ 0.34 — нужна калибровка порогов / constraints",
-            "age в модели — осознанный trade-off interpretability vs fairness",
-            "Выбор модели по тому же holdout; разница топ-моделей < 0.001",
-            "key_rate в enriched, но не в FEATURE_COLUMNS модели",
-            "Дальше: cost-sensitive threshold, shadow A/B, drift monitoring",
+            "Полный контур: данные → модель → store → stream → API",
+            "Спасибо. Вопросы?",
         ],
+        top=3.5,
+        size=18,
     )
     add_footer(s, 13)
-
-    # 14 Closing
-    s = blank_slide(prs)
-    add_title_bar(s, "13. Итог")
-    add_bullets(
-        s,
-        [
-            "Законченный ML-сервис скоринга: данные → модель → store → stream → API",
-            f"AUC {metrics['best_auc']:.4f} · latency << 200 ms · H1/H2 ✓ · H3 ✗ (честно)",
-            "Демо: docker compose up + POST /v1/score",
-            "Спасибо · вопросы",
-        ],
-    )
-    add_footer(s, 14)
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     prs.save(OUT)
