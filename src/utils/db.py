@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 
 from sqlalchemy import create_engine, text
@@ -12,10 +13,17 @@ from src.utils.config import PROJECT_ROOT, get_settings
 SQL_DIR = PROJECT_ROOT / "sql"
 
 
+@lru_cache(maxsize=1)
+def _default_engine() -> Engine:
+    """Вспомогательная функция кэшированного engine по умолчанию."""
+    return create_engine(get_settings().database_url, pool_pre_ping=True)
+
+
 def get_engine(url: str | None = None) -> Engine:
-    """Функция создания SQLAlchemy engine."""
-    settings = get_settings()
-    return create_engine(url or settings.database_url, pool_pre_ping=True)
+    """Функция получения SQLAlchemy engine."""
+    if url:
+        return create_engine(url, pool_pre_ping=True)
+    return _default_engine()
 
 
 @contextmanager

@@ -98,14 +98,12 @@ def test_score_approve_contract_and_latency(client: TestClient) -> None:
     response = client.post("/v1/score", json=PAYLOAD)
     assert response.status_code == 200
     body = response.json()
-    assert body == {
-        "default_probability": 0.1,
-        "decision": "approve",
-        "threshold": 0.5,
-        "latency_ms": 1.2,
-        "model_name": "qa_model",
-    }
-    assert body["latency_ms"] < 200
+    assert body["default_probability"] == 0.1
+    assert body["decision"] == "approve"
+    assert body["threshold"] == 0.5
+    assert body["model_name"] == "qa_model"
+    assert body["features_source"] == "request"
+    assert 0 <= body["latency_ms"] < 200
 
 
 @pytest.mark.parametrize(
@@ -161,11 +159,11 @@ def test_score_internal_error_500_hides_details(client: TestClient) -> None:
     "patch_",
     [
         {"age": 17},
-        {"age": 121},
+        {"age": 101},
         {"revolving_util": -0.1},
-        {"revolving_util": 20.1},
+        {"revolving_util": 10.1},
         {"monthly_income": -1},
-        {"past_due_30_59": 51},
+        {"past_due_30_59": 21},
         {"num_dependents": -1},
         {"age": "abc"},
     ],

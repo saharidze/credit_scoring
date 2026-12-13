@@ -1,5 +1,9 @@
 """Модуль очистки и feature engineering."""
 
+from __future__ import annotations
+
+from typing import Any
+
 import pandas as pd
 
 FEATURE_COLUMNS = [
@@ -20,6 +24,34 @@ FEATURE_COLUMNS = [
 
 TARGET_COLUMN = "serious_dlqin2yrs"
 
+HIGH_UTIL_THRESHOLD = 0.7
+
+# Clip bounds aligned with training clean_frame (model feature names)
+MODEL_CLIP_SPECS: dict[str, tuple[float, float]] = {
+    "revolving_util": (0.0, 10.0),
+    "age": (18.0, 100.0),
+    "past_due_30_59": (0.0, 20.0),
+    "debt_ratio": (0.0, 10.0),
+    "monthly_income": (0.0, 1e7),
+    "num_open_loans": (0.0, 50.0),
+    "times_90_late": (0.0, 20.0),
+    "real_estate_loans": (0.0, 20.0),
+    "past_due_60_89": (0.0, 20.0),
+    "num_dependents": (0.0, 20.0),
+}
+
+RAW_CLIP_SPECS = {
+    "revolving_utilization_of_unsecured_lines": (0, 10),
+    "age": (18, 100),
+    "debt_ratio": (0, 10),
+    "number_of_time_30_59_days_past_due_not_worse": (0, 20),
+    "number_of_times_90_days_late": (0, 20),
+    "number_of_time_60_89_days_past_due_not_worse": (0, 20),
+    "number_of_open_credit_lines_and_loans": (0, 50),
+    "number_real_estate_loans_or_lines": (0, 20),
+    "number_of_dependents": (0, 20),
+}
+
 
 def clean_frame(frame: pd.DataFrame) -> pd.DataFrame:
     """Функция очистки пропусков, дубликатов и выбросов."""
@@ -30,19 +62,40 @@ def clean_frame(frame: pd.DataFrame) -> pd.DataFrame:
     out["number_of_dependents"] = out["number_of_dependents"].fillna(0).astype(int)
     out["serious_dlqin2yrs"] = out["serious_dlqin2yrs"].fillna(0).astype(int)
 
-    clip_specs = {
-        "revolving_utilization_of_unsecured_lines": (0, 10),
-        "age": (18, 100),
-        "debt_ratio": (0, 10),
-        "number_of_time_30_59_days_past_due_not_worse": (0, 20),
-        "number_of_times_90_days_late": (0, 20),
-        "number_of_time_60_89_days_past_due_not_worse": (0, 20),
-        "number_of_open_credit_lines_and_loans": (0, 50),
-        "number_real_estate_loans_or_lines": (0, 20),
-        "number_of_dependents": (0, 20),
-    }
-    for col, (lo, hi) in clip_specs.items():
+    for col, (lo, hi) in RAW_CLIP_SPECS.items():
         out[col] = out[col].clip(lo, hi)
+    return out
+
+
+def clip_score_features(features: dict[str, Any]) -> dict[str, Any]:
+    """Функция клипа признаков скоринга до границ обучения."""
+    out = dict(features)
+    for key, (lo, hi) in MODEL_CLIP_SPECS.items():
+        if key not in out or out[key] is None:
+            continue
+        value = float(out[key])
+        out[key] = min(max(value, lo), hi)
+    return out
+
+
+def derive_score_features(features: dict[str, Any]) -> dict[str, Any]:
+    """Функция клипа и расчёта производных признаков для инференса."""
+    out = clip_score_features(features)
+    dependents = max(int(out.get("num_dependents") or 0), 1)
+    out["income_per_dependent"] = float(out["monthly_income"]) / dependents
+    out["total_past_due"] = int(
+        float(out["past_due_30_59"])
+        + float(out["times_90_late"])
+        + float(out["past_due_60_89"])
+    )
+    out["high_util_flag"] = int(float(out["revolving_util"]) > HIGH_UTIL_THRESHOLD)
+    out["age"] = int(out["age"])
+    out["past_due_30_59"] = int(out["past_due_30_59"])
+    out["num_open_loans"] = int(out["num_open_loans"])
+    out["times_90_late"] = int(out["times_90_late"])
+    out["real_estate_loans"] = int(out["real_estate_loans"])
+    out["past_due_60_89"] = int(out["past_due_60_89"])
+    out["num_dependents"] = int(out["num_dependents"])
     return out
 
 
@@ -81,5 +134,7 @@ def build_features(frame: pd.DataFrame) -> pd.DataFrame:
         + features["times_90_late"]
         + features["past_due_60_89"]
     )
-    features["high_util_flag"] = (features["revolving_util"] > 0.7).astype(int)
+    features["high_util_flag"] = (
+        features["revolving_util"] > HIGH_UTIL_THRESHOLD
+    ).astype(int)
     return features

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from typing import Any
 
 import redis
@@ -11,17 +12,26 @@ from src.feature_store.offline import SNAPSHOT_FEATURES, list_offline_sample
 from src.utils.config import get_settings
 
 KEY_PREFIX = "fs:entity:"
+REDIS_TIMEOUT_S = 0.05
 
 
+@lru_cache(maxsize=1)
 def get_redis_client() -> redis.Redis:
-    """Функция создания клиента Redis."""
+    """Функция создания клиента Redis с таймаутами."""
     settings = get_settings()
     return redis.Redis(
         host=settings.redis_host,
         port=settings.redis_port,
         db=settings.redis_db,
         decode_responses=True,
+        socket_timeout=REDIS_TIMEOUT_S,
+        socket_connect_timeout=REDIS_TIMEOUT_S,
     )
+
+
+def reset_redis_client() -> None:
+    """Функция сброса кэша клиента Redis."""
+    get_redis_client.cache_clear()
 
 
 def feature_key(entity_id: int) -> str:

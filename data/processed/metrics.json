@@ -72,26 +72,7 @@
           "60+": 0.0674259681093394
         }
       }
-    },
-    "svm_subsample_3k": {
-      "auc_roc": 0.8036983592539148,
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": 0.0,
-      "accuracy": 0.945,
-      "fit_seconds": 0.6999960000102874,
-      "infer_ms_one": 1.680542016401887,
-      "fairness": {
-        "max_fpr_gap": 0.0,
-        "fpr_by_age": {
-          "18-29": 0.0,
-          "30-44": 0.0,
-          "45-59": 0.0,
-          "60+": 0.0
-        }
-      }
-    },
-    "svm_note": "SVM trained on 3000-row stratified subsample (full data too slow)"
+    }
   },
   "n_train": 120000,
   "n_test": 30000,
@@ -109,5 +90,30 @@
     "income_per_dependent",
     "total_past_due",
     "high_util_flag"
-  ]
+  ],
+  "feature_importance": {
+    "total_past_due": 0.09831961741164814,
+    "revolving_util": 0.05473916936454315,
+    "age": 0.011336150657787666,
+    "num_open_loans": 0.008864496579098935,
+    "real_estate_loans": 0.003938614517648801,
+    "debt_ratio": 0.0027175204503156656,
+    "monthly_income": 0.002169073685771387,
+    "times_90_late": 0.0016754399138707206,
+    "past_due_60_89": 0.0010911904431487966,
+    "past_due_30_59": 0.0008687700914965143,
+    "num_dependents": 0.0003966813109240001,
+    "high_util_flag": -0.000371334262302625,
+    "income_per_dependent": -0.0007106678757209384
+  },
+  "hypothesis_h1": {
+    "confirmed": true,
+    "top_features": [
+      "total_past_due",
+      "revolving_util",
+      "age",
+      "num_open_loans",
+      "real_estate_loans"
+    ]
+  }
 }

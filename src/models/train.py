@@ -21,6 +21,7 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
+from sklearn.inspection import permutation_importance
 from sklearn.model_selection import RandomizedSearchCV, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -228,6 +229,25 @@ def train_and_select(
     )
     joblib.dump({"feature_columns": FEATURE_COLUMNS}, settings.preprocessor_file)
 
+    x_imp = x_test.sample(n=min(3000, len(x_test)), random_state=42)
+    imp = permutation_importance(
+        best_model,
+        x_imp,
+        y_test.loc[x_imp.index],
+        scoring="roc_auc",
+        n_repeats=3,
+        random_state=42,
+        n_jobs=-1,
+    )
+    feature_importance = {
+        name: float(val)
+        for name, val in sorted(
+            zip(FEATURE_COLUMNS, imp.importances_mean),
+            key=lambda item: item[1],
+            reverse=True,
+        )
+    }
+
     payload = {
         "best_model": best_name,
         "best_auc": best_auc,
@@ -235,6 +255,19 @@ def train_and_select(
         "n_train": int(len(x_train)),
         "n_test": int(len(x_test)),
         "feature_columns": FEATURE_COLUMNS,
+        "feature_importance": feature_importance,
+        "hypothesis_h1": {
+            "confirmed": (
+                feature_importance.get("revolving_util", 0.0)
+                + feature_importance.get("total_past_due", 0.0)
+                + feature_importance.get("past_due_30_59", 0.0)
+            )
+            > (
+                feature_importance.get("age", 0.0)
+                + feature_importance.get("num_dependents", 0.0)
+            ),
+            "top_features": list(feature_importance.keys())[:5],
+        },
     }
     METRICS_PATH.write_text(
         json.dumps(payload, indent=2, default=str),

@@ -46,7 +46,7 @@ CSV (Give Me Some Credit)
 ## ML
 
 - Baseline: Logistic Regression
-- Кандидаты: Random Forest, HistGradientBoosting, SVM (на subsample)
+- Кандидаты: Random Forest, HistGradientBoosting (SVM опционально на subsample)
 - HPO: RandomizedSearchCV по HistGBM
 - Артефакты: `data/processed/model.joblib`, `preprocessor.joblib`, `metrics.json`
 

@@ -40,7 +40,7 @@ ML-метрики: AUC-ROC, precision/recall/F1, latency, max FPR gap по age-�
 2. HistGradientBoosting превосходит logreg по AUC при latency < 200 ms;
 3. FPR gap по age < 0.15 после балансировки.
 
-Алгоритмы: Logistic Regression (baseline), Random Forest, HistGradientBoosting (+ RandomizedSearchCV), SVM на subsample 3k.
+Алгоритмы: Logistic Regression (baseline), Random Forest, HistGradientBoosting (+ RandomizedSearchCV). SVM доступен в коде на subsample (`--limit ≤5000`), в финальный отчёт не включён.
 
 A/B план: control = logreg, challenger = лучший GBM; метрики AUC, approval rate, default rate, latency.
 
@@ -54,16 +54,25 @@ A/B план: control = logreg, challenger = лучший GBM; метрики AU
 | random_forest | 0.8609 | 103.85 |
 | hist_gbm | 0.8692 | 25.52 |
 | hist_gbm_tuned | 0.8696 | 16.07 |
-| svm (3k subsample) | 0.8037 | 1.68 |
 
-Финальная модель: **hist_gbm_tuned**, AUC ≈ **0.8696** (≥ 0.75). H2 подтверждена. H3 не подтверждена (FPR gap по age остаётся заметным — ограничение и тема для калибровки порогов / fairness constraints).
+Финальная модель: **hist_gbm_tuned**, AUC ≈ **0.8696** (≥ 0.75). H2 подтверждена. H3 не подтверждена (FPR gap по age ≈ 0.34 — ограничение и тема для калибровки порогов / fairness constraints).
 
-Интерпретируемость: feature importance / SHAP summary (`src/models/explain.py`). Артефакты: `model.joblib`, `preprocessor.joblib`.
+Интерпретируемость (permutation importance на holdout, `metrics.json`):
+
+| Признак | mean ΔAUC |
+|---|---:|
+| total_past_due | 0.098 |
+| revolving_util | 0.055 |
+| age | 0.011 |
+| num_open_loans | 0.009 |
+| real_estate_loans | 0.004 |
+
+H1 подтверждена: utilization + past-due сильнее demographics (age/dependents). Артефакты: `model.joblib`, `preprocessor.joblib`.
 
 ## 7. Выводы
 
-Достигнуто: полный пайплайн данных и ML, AUC выше порога, API с latency << 200 ms, Docker-стек, feature store и Kafka, тесты и документация.
+Достигнуто: полный пайплайн данных и ML, AUC выше порога, API e2e latency в ответе < 200 ms, Docker-стек, feature store и Kafka, тесты и документация.
 
-Ограничения: fairness gap по возрасту; SVM не масштабируется на полный датасет без приближений; scrape ключевой ставки зависит от доступности сайта ЦБ.
+Ограничения: fairness gap по возрасту; `age` входит в признаки модели (осознанный trade-off interpretability vs fairness); scrape ключевой ставки зависит от ЦБ и в FEATURE_COLUMNS модели не входит; лучшая модель выбрана по AUC на том же holdout 20%, разница топ-моделей < 0.001.
 
 Рекомендации: threshold tuning под бизнес-cost matrix, fairness-aware post-processing, мониторинг drift через Kafka shadow traffic.
