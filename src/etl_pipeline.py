@@ -1,11 +1,10 @@
-"""Модуль ETL: CSV → PostgreSQL слои raw/cleaned/features/enriched."""
+"""Модуль ETL из CSV в слои PostgreSQL raw, cleaned, features и enriched"""
 
 from __future__ import annotations
 
 import argparse
 import logging
 
-import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
@@ -13,7 +12,7 @@ from src.data.clean import build_features, clean_frame
 from src.data.download import download_dataset, load_raw_frame, write_sample
 from src.enrichment.key_rate import fetch_key_rate
 from src.utils.config import PROJECT_ROOT, get_settings
-from src.utils.db import SQL_DIR, apply_schema, get_engine
+from src.utils.db import apply_schema, get_engine
 
 logger = logging.getLogger(__name__)
 
@@ -34,10 +33,20 @@ RAW_COLUMNS = [
 
 
 def load_raw_to_postgres(engine: Engine, limit: int | None = None) -> int:
-    """Функция загрузки raw CSV в PostgreSQL."""
+    """
+    Функция загрузки сырого CSV в PostgreSQL
+
+    Args:
+        engine (Engine): Подключение SQLAlchemy
+        limit (int | None): Максимум строк; None — все строки
+
+    Returns:
+        int: Число загруженных строк
+    """
     frame = load_raw_frame()
     if limit is not None:
         frame = frame.head(limit)
+
     frame = frame[RAW_COLUMNS]
     with engine.begin() as conn:
         conn.execute(text("TRUNCATE raw.credit_applications"))
@@ -50,20 +59,29 @@ def load_raw_to_postgres(engine: Engine, limit: int | None = None) -> int:
             method="multi",
             chunksize=1000,
         )
+
     return len(frame)
 
 
 def load_cleaned_to_postgres(engine: Engine, limit: int | None = None) -> int:
-    """Функция записи cleaned-слоя."""
+    """
+    Функция записи очищенного слоя в PostgreSQL
+
+    Args:
+        engine (Engine): Подключение SQLAlchemy
+        limit (int | None): Максимум строк; None — все строки
+
+    Returns:
+        int: Число загруженных строк
+    """
     frame = load_raw_frame()
     if limit is not None:
         frame = frame.head(limit)
+
     cleaned = clean_frame(frame)
     cleaned = cleaned.rename(
         columns={
-            "revolving_utilization_of_unsecured_lines": (
-                "revolving_utilization_of_unsecured_lines"
-            ),
+            "revolving_utilization_of_unsecured_lines": ("revolving_utilization_of_unsecured_lines"),
         }
     )
     out = cleaned[
@@ -93,14 +111,25 @@ def load_cleaned_to_postgres(engine: Engine, limit: int | None = None) -> int:
             method="multi",
             chunksize=1000,
         )
+
     return len(out)
 
 
 def load_features_to_postgres(engine: Engine, limit: int | None = None) -> int:
-    """Функция записи features-слоя."""
+    """
+    Функция записи слоя признаков в PostgreSQL
+
+    Args:
+        engine (Engine): Подключение SQLAlchemy
+        limit (int | None): Максимум строк; None — все строки
+
+    Returns:
+        int: Число загруженных строк
+    """
     frame = load_raw_frame()
     if limit is not None:
         frame = frame.head(limit)
+
     features = build_features(frame)
     with engine.begin() as conn:
         conn.execute(text("TRUNCATE features.credit_features"))
@@ -113,6 +142,7 @@ def load_features_to_postgres(engine: Engine, limit: int | None = None) -> int:
             method="multi",
             chunksize=1000,
         )
+
     return len(features)
 
 
@@ -121,10 +151,21 @@ def load_enriched_to_postgres(
     limit: int | None = None,
     key_rate: float | None = None,
 ) -> int:
-    """Функция записи enriched-слоя с макро-признаком key_rate."""
+    """
+    Функция записи обогащённого слоя с макропризнаком key_rate
+
+    Args:
+        engine (Engine): Подключение SQLAlchemy
+        limit (int | None): Максимум строк; None — все строки
+        key_rate (float | None): Ключевая ставка; None — запрос к ЦБ
+
+    Returns:
+        int: Число загруженных строк
+    """
     frame = load_raw_frame()
     if limit is not None:
         frame = frame.head(limit)
+
     features = build_features(frame)
     rate = key_rate if key_rate is not None else fetch_key_rate()
     features["key_rate"] = rate
@@ -139,14 +180,25 @@ def load_enriched_to_postgres(
             method="multi",
             chunksize=1000,
         )
+
     return len(features)
 
 
 def run_etl(limit: int | None = None, skip_download: bool = False) -> dict[str, int]:
-    """Функция полного прогона ETL по всем слоям."""
+    """
+    Функция полного прогона ETL по всем слоям
+
+    Args:
+        limit (int | None): Максимум строк; None — все строки
+        skip_download (bool): Пропустить скачивание датасета
+
+    Returns:
+        dict[str, int]: Число строк по слоям
+    """
     if not skip_download:
         download_dataset()
         write_sample()
+
     apply_schema()
     engine = get_engine()
     counts = {
@@ -157,17 +209,19 @@ def run_etl(limit: int | None = None, skip_download: bool = False) -> dict[str, 
     }
     with engine.begin() as conn:
         conn.execute(text("SELECT feature_store.backfill_from_features()"))
+
     processed = PROJECT_ROOT / "data" / "processed" / "features.parquet"
     processed.parent.mkdir(parents=True, exist_ok=True)
     build_features(load_raw_frame() if limit is None else load_raw_frame().head(limit)).to_parquet(
         processed, index=False
     )
     logger.info("ETL finished: %s", counts)
+
     return counts
 
 
 def main() -> None:
-    """Точка входа CLI ETL."""
+    """Функция запуска CLI полного прогона ETL"""
     parser = argparse.ArgumentParser(description="Credit scoring ETL")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--skip-download", action="store_true")

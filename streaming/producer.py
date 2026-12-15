@@ -1,4 +1,4 @@
-"""Модуль Kafka producer: отправка credit events из PostgreSQL."""
+"""Модуль публикатора событий кредитного скоринга из PostgreSQL"""
 
 from __future__ import annotations
 
@@ -24,7 +24,15 @@ async def _send_with_retries(
     payload: dict[str, Any],
     retries: int = 3,
 ) -> None:
-    """Вспомогательная функция асинхронной отправки с повторами."""
+    """
+    Вспомогательная функция асинхронной отправки сообщения с повторами
+
+    Args:
+        producer (AIOKafkaProducer): Продюсер Kafka
+        topic (str): Имя топика
+        payload (dict[str, Any]): Тело события
+        retries (int): Число попыток отправки
+    """
     data = json.dumps(payload).encode("utf-8")
     key = str(payload.get("entity_id", "")).encode("utf-8")
     for attempt in range(1, retries + 1):
@@ -34,32 +42,47 @@ async def _send_with_retries(
         except KafkaError:
             logger.exception("produce failed attempt=%s", attempt)
             await asyncio.sleep(0.5 * attempt)
-        except Exception:
+        except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("unexpected produce failure attempt=%s", attempt)
             await asyncio.sleep(0.5 * attempt)
     raise RuntimeError(f"Failed to produce after {retries} retries")
 
 
 def fetch_events(limit: int = 100) -> list[dict[str, Any]]:
-    """Функция выборки событий из feature snapshot."""
+    """
+    Функция выборки событий из снимка признаков
+
+    Args:
+        limit (int): Максимум строк
+
+    Returns:
+        list[dict[str, Any]]: События для публикации
+    """
     engine = get_engine()
-    query = text(
-        """
+    query = text("""
         SELECT entity_id, revolving_util, debt_ratio, monthly_income, age,
                num_open_loans, total_past_due, income_per_dependent,
                high_util_flag, key_rate
         FROM feature_store.feature_snapshot
         ORDER BY entity_id
         LIMIT :limit
-        """
-    )
+        """)
     with engine.connect() as conn:
         rows = conn.execute(query, {"limit": limit}).mappings().all()
+
     return [dict(row) for row in rows]
 
 
 async def produce_events(limit: int = 100) -> int:
-    """Функция асинхронной публикации событий в Kafka."""
+    """
+    Функция асинхронной публикации событий в Kafka
+
+    Args:
+        limit (int): Максимум событий
+
+    Returns:
+        int: Число опубликованных событий
+    """
     settings = get_settings()
     events = fetch_events(limit=limit)
     producer = AIOKafkaProducer(
@@ -80,7 +103,7 @@ async def produce_events(limit: int = 100) -> int:
 
 
 def main() -> None:
-    """Точка входа producer."""
+    """Функция запуска CLI публикатора Kafka"""
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=100)
     args = parser.parse_args()

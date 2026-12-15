@@ -1,4 +1,4 @@
-"""Тесты ETL с моком БД."""
+"""Модуль проверки загрузки ETL в Postgres с моком БД"""
 
 from unittest.mock import MagicMock, patch
 
@@ -13,6 +13,11 @@ from src.etl_pipeline import (
 
 
 def _frame() -> pd.DataFrame:
+    """Вспомогательная функция сборки синтетического кадра заёмщиков
+
+    Returns:
+        pd.DataFrame: Сырые колонки кредитной истории
+    """
     return pd.DataFrame(
         {
             "id": [1, 2],
@@ -32,6 +37,11 @@ def _frame() -> pd.DataFrame:
 
 
 def _engine() -> MagicMock:
+    """Вспомогательная функция сборки мока движка SQLAlchemy
+
+    Returns:
+        MagicMock: Движок с соединением внутри транзакции
+    """
     engine = MagicMock()
     conn = MagicMock()
     engine.begin.return_value.__enter__.return_value = conn
@@ -39,22 +49,43 @@ def _engine() -> MagicMock:
     return engine
 
 
-@patch("src.etl_pipeline.load_raw_frame", side_effect=lambda: _frame())
+@patch("src.etl_pipeline.load_raw_frame", side_effect=_frame)
 def test_load_raw(_mock) -> None:
+    """Функция проверки загрузки сырых строк в Postgres
+
+    Args:
+        _mock (MagicMock): Подмена загрузки сырого кадра
+    """
     assert load_raw_to_postgres(_engine(), limit=2) == 2
 
 
-@patch("src.etl_pipeline.load_raw_frame", side_effect=lambda: _frame())
+@patch("src.etl_pipeline.load_raw_frame", side_effect=_frame)
 def test_load_cleaned(_mock) -> None:
+    """Функция проверки загрузки очищенных строк в Postgres
+
+    Args:
+        _mock (MagicMock): Подмена загрузки сырого кадра
+    """
     assert load_cleaned_to_postgres(_engine()) == 2
 
 
-@patch("src.etl_pipeline.load_raw_frame", side_effect=lambda: _frame())
+@patch("src.etl_pipeline.load_raw_frame", side_effect=_frame)
 def test_load_features(_mock) -> None:
+    """Функция проверки загрузки признаков в Postgres
+
+    Args:
+        _mock (MagicMock): Подмена загрузки сырого кадра
+    """
     assert load_features_to_postgres(_engine()) == 2
 
 
 @patch("src.etl_pipeline.fetch_key_rate", return_value=16.0)
-@patch("src.etl_pipeline.load_raw_frame", side_effect=lambda: _frame())
+@patch("src.etl_pipeline.load_raw_frame", side_effect=_frame)
 def test_load_enriched(_raw, _rate) -> None:
+    """Функция проверки загрузки обогащённых строк в Postgres
+
+    Args:
+        _raw (MagicMock): Подмена загрузки сырого кадра
+        _rate (MagicMock): Подмена ключевой ставки
+    """
     assert load_enriched_to_postgres(_engine(), key_rate=16.0) == 2

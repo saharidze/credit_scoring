@@ -1,4 +1,6 @@
-"""Тесты FastAPI скоринга."""
+"""Модуль проверки API скоринга"""
+
+# pylint: disable=protected-access
 
 from __future__ import annotations
 
@@ -10,13 +12,21 @@ import pytest
 from fastapi.testclient import TestClient
 from sklearn.linear_model import LogisticRegression
 
+import api.deps as deps_mod
 from api.main import app
 from src.data.clean import FEATURE_COLUMNS
-from src.utils.config import PROJECT_ROOT
 
 
-@pytest.fixture(scope="module")
-def model_bundle(tmp_path_factory):
+@pytest.fixture(scope="module", name="model_bundle")
+def fixture_model_bundle(tmp_path_factory):
+    """Функция подготовки тестового бандла логистической регрессии
+
+    Args:
+        tmp_path_factory: Фабрика временных каталогов pytest
+
+    Returns:
+        tuple: Путь к файлу модели и словарь бандла
+    """
     rng = np.random.default_rng(42)
     x = rng.normal(size=(200, len(FEATURE_COLUMNS)))
     y = (x[:, 0] + x[:, 3] > 0.5).astype(int)
@@ -32,71 +42,109 @@ def model_bundle(tmp_path_factory):
     return path, bundle
 
 
-@pytest.fixture
-def client(model_bundle):
-    path, bundle = model_bundle
+@pytest.fixture(name="client")
+def fixture_client(model_bundle):
+    """Функция подготовки тестового клиента API с подменой модели и хранилищ
+
+    Args:
+        model_bundle (tuple): Путь к модели и словарь бандла
+
+    Returns:
+        TestClient: Клиент FastAPI с подменёнными зависимостями
+    """
+    _, bundle = model_bundle
 
     def _load(_path=None):
+        """Вспомогательная функция подмены загрузки бандла модели
+
+        Args:
+            _path: Путь к файлу модели
+
+        Returns:
+            dict: Бандл модели
+        """
         return bundle
 
     with (
-        patch("api.main.load_model_bundle", side_effect=_load),
-        patch("api.main.predict_proba_one") as pred,
-        patch("api.main.online_fs.ping", return_value=True),
-        patch("api.main.get_engine") as engine,
+        patch("api.deps.load_model_bundle", side_effect=_load),
+        patch("api.deps.predict_proba_one") as pred,
+        patch("api.deps.online_fs.ping", return_value=True),
+        patch("api.deps.get_engine") as engine,
     ):
         pred.return_value = (0.22, 1.5)
 
         class _Conn:
+            """Соединение-заглушка PostgreSQL"""
+
             def __enter__(self):
                 return self
 
             def __exit__(self, *args):
                 return False
 
-            def execute(self, *args, **kwargs):
+            def execute(self, *_args, **_kwargs):
+                """Метод имитации выполнения SQL
+
+                Args:
+                    _args: Позиционные аргументы вызова
+                    _kwargs: Именованные аргументы вызова
+
+                Returns:
+                    None: Пустой результат
+                """
                 return None
 
         class _Eng:
+            """Движок-заглушка PostgreSQL"""
+
             def connect(self):
+                """Метод открытия соединения-заглушки
+
+                Returns:
+                    _Conn: Соединение без обращений к базе
+                """
                 return _Conn()
 
         engine.return_value = _Eng()
         # reset cached bundle
-        import api.main as main_mod
-
-        main_mod._bundle = bundle
+        deps_mod._bundle = bundle
         yield TestClient(app)
-        main_mod._bundle = None
+        deps_mod._bundle = None
 
 
 def test_healthcheck(client: TestClient) -> None:
+    """Функция проверки ответа healthcheck со статусом ok
+
+    Args:
+        client (TestClient): Тестовый клиент API скоринга
+    """
     response = client.get("/healthcheck")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
 
 
-def test_score_approve(client: TestClient) -> None:
-    payload = {
-        "revolving_util": 0.1,
-        "age": 40,
-        "past_due_30_59": 0,
-        "debt_ratio": 0.2,
-        "monthly_income": 7000,
-        "num_open_loans": 4,
-        "times_90_late": 0,
-        "real_estate_loans": 1,
-        "past_due_60_89": 0,
-        "num_dependents": 1,
-    }
+def test_score_approve(client: TestClient, score_payload: dict) -> None:
+    """Функция проверки одобрения скоринга и контракта ответа
+
+    Args:
+        client (TestClient): Тестовый клиент API скоринга
+        score_payload (dict): Валидный запрос скоринга
+    """
+    payload = score_payload | {"num_dependents": 1}
     response = client.post("/v1/score", json=payload)
     assert response.status_code == 200
     body = response.json()
     assert body["decision"] == "approve"
     assert body["latency_ms"] < 200
     assert "default_probability" in body
+    assert body["age_group"] == "30-44"
 
 
 def test_score_validation_error(client: TestClient) -> None:
+    """Функция проверки ответа 422 на неполный запрос скоринга
+
+    Args:
+        client (TestClient): Тестовый клиент API скоринга
+    """
     response = client.post("/v1/score", json={"age": 10})
     assert response.status_code == 422

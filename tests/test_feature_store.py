@@ -1,4 +1,4 @@
-"""Тесты online feature store (Redis mock)."""
+"""Модуль проверки онлайн-хранилища признаков с моком Redis"""
 
 from unittest.mock import MagicMock, patch
 
@@ -6,6 +6,7 @@ from src.feature_store import online
 
 
 def test_put_and_get_features() -> None:
+    """Функция проверки записи и чтения признаков сущности"""
     fake = MagicMock()
     store: dict[str, str] = {}
 
@@ -40,6 +41,7 @@ def test_put_and_get_features() -> None:
 
 
 def test_ping_false_on_error() -> None:
+    """Функция проверки ответа ping при недоступном Redis"""
     with patch(
         "src.feature_store.online.get_redis_client",
         side_effect=RuntimeError("down"),
@@ -47,25 +49,16 @@ def test_ping_false_on_error() -> None:
         assert online.ping() is False
 
 
-def test_materialize_from_offline() -> None:
-    rows = [
-        {
-            "entity_id": 1,
-            "revolving_util": 0.1,
-            "debt_ratio": 0.2,
-            "monthly_income": 1000,
-            "age": 30,
-            "num_open_loans": 1,
-            "total_past_due": 0,
-            "income_per_dependent": 1000,
-            "high_util_flag": 0,
-            "key_rate": 16.0,
-        }
-    ]
+def test_materialize_from_offline(feature_snapshot: dict) -> None:
+    """Функция проверки материализации признаков из офлайн-хранилища
+
+    Args:
+        feature_snapshot (dict): Строка снимка признаков
+    """
+    rows = [feature_snapshot]
     with (
         patch("src.feature_store.online.list_offline_sample", return_value=rows),
         patch("src.feature_store.online.put_features") as put,
     ):
         assert online.materialize_from_offline(limit=1) == 1
         put.assert_called_once()
-

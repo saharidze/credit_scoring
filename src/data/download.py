@@ -1,4 +1,4 @@
-"""Модуль загрузки датасета Give Me Some Credit."""
+"""Модуль загрузки датасета Give Me Some Credit"""
 
 from __future__ import annotations
 
@@ -11,9 +11,7 @@ import requests
 
 from src.utils.config import PROJECT_ROOT
 
-DATASET_ZIP_URL = (
-    "https://www.kaggle.com/api/v1/datasets/download/brycecf/give-me-some-credit-dataset"
-)
+DATASET_ZIP_URL = "https://www.kaggle.com/api/v1/datasets/download/brycecf/give-me-some-credit-dataset"
 
 RAW_PATH = PROJECT_ROOT / "data" / "raw" / "cs-training.csv"
 SAMPLE_PATH = PROJECT_ROOT / "data" / "samples" / "cs-training-sample.csv"
@@ -35,7 +33,16 @@ COLUMN_MAP = {
 
 
 def download_dataset(dest: Path | None = None, force: bool = False) -> Path:
-    """Функция скачивания CSV Give Me Some Credit из публичного zip."""
+    """
+    Функция скачивания CSV Give Me Some Credit из публичного архива
+
+    Args:
+        dest (Path | None): Путь сохранения; None — путь по умолчанию
+        force (bool): Скачать заново при уже существующем файле
+
+    Returns:
+        Path: Путь к сохранённому CSV
+    """
     dest = dest or RAW_PATH
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists() and not force:
@@ -51,25 +58,46 @@ def download_dataset(dest: Path | None = None, force: bool = False) -> Path:
         )
         if training is None:
             raise RuntimeError("cs-training.csv not found in dataset archive")
+
         dest.write_bytes(archive.read(training))
+
     return dest
 
 
 def load_raw_frame(path: Path | None = None) -> pd.DataFrame:
-    """Функция чтения и нормализации колонок CSV."""
+    """
+    Функция чтения CSV и нормализации имён колонок
+
+    Args:
+        path (Path | None): Путь к CSV; None — скачать датасет
+
+    Returns:
+        pd.DataFrame: Сырая таблица с нормализованными колонками
+    """
     path = path or download_dataset()
     frame = pd.read_csv(path)
     rename = {src: dst for src, dst in COLUMN_MAP.items() if src in frame.columns}
     frame = frame.rename(columns=rename)
     if "id" not in frame.columns:
         frame.insert(0, "id", range(1, len(frame) + 1))
+
     return frame
 
 
 def write_sample(n: int = 500, path: Path | None = None) -> Path:
-    """Функция записи небольшого sample для тестов и демо."""
+    """
+    Функция записи небольшого сэмпла для тестов и демонстрации
+
+    Args:
+        n (int): Число строк сэмпла
+        path (Path | None): Путь записи; None — путь по умолчанию
+
+    Returns:
+        Path: Путь к записанному сэмплу
+    """
     path = path or SAMPLE_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     frame = load_raw_frame().head(n)
     frame.to_csv(path, index=False)
+
     return path

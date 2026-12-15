@@ -1,4 +1,4 @@
-"""Тесты очистки и feature engineering."""
+"""Модуль проверки очистки данных и сборки признаков"""
 
 import pandas as pd
 
@@ -6,6 +6,11 @@ from src.data.clean import FEATURE_COLUMNS, TARGET_COLUMN, build_features, clean
 
 
 def _sample_frame() -> pd.DataFrame:
+    """Вспомогательная функция сборки сырого кадра заёмщиков
+
+    Returns:
+        pd.DataFrame: Кадр с дубликатами, пропусками и выбросами
+    """
     return pd.DataFrame(
         {
             "id": [1, 2, 2],
@@ -25,6 +30,7 @@ def _sample_frame() -> pd.DataFrame:
 
 
 def test_clean_drops_duplicates_and_fills_nulls() -> None:
+    """Функция проверки удаления дубликатов, заполнения пропусков и обрезки выбросов"""
     cleaned = clean_frame(_sample_frame())
     assert len(cleaned) == 2
     assert cleaned["monthly_income"].isna().sum() == 0
@@ -34,6 +40,7 @@ def test_clean_drops_duplicates_and_fills_nulls() -> None:
 
 
 def test_build_features_has_derived_columns() -> None:
+    """Функция проверки производных колонок таблицы признаков"""
     features = build_features(_sample_frame())
     assert set(FEATURE_COLUMNS).issubset(features.columns)
     assert TARGET_COLUMN in features.columns

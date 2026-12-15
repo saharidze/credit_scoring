@@ -71,7 +71,29 @@
           "45-59": 0.21295093434595783,
           "60+": 0.0674259681093394
         }
-      }
+      },
+      "fairness_calibrated": {
+        "max_fpr_gap": 0.00858086715281195,
+        "fpr_by_age": {
+          "18-29": 0.20913302448709464,
+          "30-44": 0.20601589103291715,
+          "45-59": 0.2125324286569547,
+          "60+": 0.20395156150414276
+        },
+        "auc_roc": 0.8695655841642544,
+        "precision": 0.20778867102396514,
+        "recall": 0.7610972568578553,
+        "f1": 0.3264520269547545,
+        "accuracy": 0.7901,
+        "age_thresholds": {
+          "18-29": 0.6379634849544137,
+          "30-44": 0.5958981653303267,
+          "45-59": 0.5116768383919438,
+          "60+": 0.28648583203045436
+        }
+      },
+      "gini": 0.7391311683285089,
+      "ks": 0.5851061754436911
     }
   },
   "n_train": 120000,
@@ -115,5 +137,46 @@
       "num_open_loans",
       "real_estate_loans"
     ]
+  },
+  "age_thresholds": {
+    "18-29": 0.6379634849544137,
+    "30-44": 0.5958981653303267,
+    "45-59": 0.5116768383919438,
+    "60+": 0.28648583203045436
+  },
+  "shadow_ab": {
+    "control": "logreg",
+    "auc_control": 0.8548551197466239,
+    "auc_challenger": 0.8695655841642544,
+    "gain": 0.014710464417630575,
+    "agreement": 0.8740666666666667,
+    "n_holdout": 30000,
+    "gain_ci_low": 0.011197261308020765,
+    "gain_ci_high": 0.018192703597005363
+  },
+  "hypotheses": {
+    "alpha": 0.05,
+    "rounds": 1000,
+    "h1": {
+      "test": "paired bootstrap: AUC drop after shuffling behaviour vs demographic features",
+      "auc_drop_behaviour": 0.3053179161401729,
+      "auc_drop_demographic": 0.010095835602990988,
+      "p_value": 0.0,
+      "confirmed": true
+    },
+    "h2": {
+      "test": "paired bootstrap: AUC challenger minus AUC control",
+      "ci_low": 0.011197261308020765,
+      "ci_high": 0.018192703597005363,
+      "p_value": 0.0,
+      "confirmed": true
+    },
+    "h3": {
+      "test": "chi-square: false declines of non-defaulters vs age group; bootstrap upper bound of FPR gap",
+      "p_value_default_threshold": 0.0,
+      "p_value_age_thresholds": 0.500610450047789,
+      "fpr_gap_upper_95": 0.02720674037187744,
+      "confirmed": true
+    }
   }
 }

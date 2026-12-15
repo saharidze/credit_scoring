@@ -1,4 +1,4 @@
-"""Модуль простой генерации PDF из markdown без внешних сервисов."""
+"""Модуль простой генерации PDF из markdown без внешних сервисов"""
 
 from __future__ import annotations
 
@@ -11,6 +11,15 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 
 def md_to_flowables(text: str, styles) -> list:
+    """Функция разбора markdown в последовательность элементов PDF
+
+    Args:
+        text (str): Текст отчёта в markdown
+        styles: Словарь стилей абзацев reportlab
+
+    Returns:
+        list: Элементы platypus для сборки документа
+    """
     story = []
     for raw in text.splitlines():
         line = raw.rstrip()
@@ -36,6 +45,12 @@ def md_to_flowables(text: str, styles) -> list:
 
 
 def convert(md_path: Path, pdf_path: Path) -> None:
+    """Функция записи PDF по файлу markdown
+
+    Args:
+        md_path (Path): Путь к исходному markdown
+        pdf_path (Path): Путь к создаваемому PDF
+    """
     styles = getSampleStyleSheet()
     styles.add(
         ParagraphStyle(
@@ -68,9 +83,9 @@ def convert(md_path: Path, pdf_path: Path) -> None:
 
 
 def main() -> None:
+    """Функция сборки docs/report.pdf из docs/report.md"""
     root = Path(__file__).resolve().parents[1] / "docs"
     convert(root / "report.md", root / "report.pdf")
-    convert(root / "presentation.md", root / "presentation.pdf")
 
 
 if __name__ == "__main__":

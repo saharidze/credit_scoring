@@ -1,6 +1,7 @@
-"""Тесты Kafka producer helpers."""
+"""Модуль проверки вспомогательных функций Kafka-продюсера"""
 
-import asyncio
+# pylint: disable=protected-access
+
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -8,26 +9,17 @@ import pytest
 from streaming import producer
 
 
-def test_fetch_events() -> None:
+def test_fetch_events(feature_snapshot: dict) -> None:
+    """Функция проверки выборки событий из базы
+
+    Args:
+        feature_snapshot (dict): Строка снимка признаков
+    """
     engine = MagicMock()
     conn = MagicMock()
     engine.connect.return_value.__enter__.return_value = conn
     engine.connect.return_value.__exit__.return_value = False
-    row = MagicMock()
-    row.__iter__ = lambda self: iter(())
-    mapping = {
-        "entity_id": 1,
-        "revolving_util": 0.1,
-        "debt_ratio": 0.2,
-        "monthly_income": 1000,
-        "age": 30,
-        "num_open_loans": 1,
-        "total_past_due": 0,
-        "income_per_dependent": 1000,
-        "high_util_flag": 0,
-        "key_rate": 16.0,
-    }
-    conn.execute.return_value.mappings.return_value.all.return_value = [mapping]
+    conn.execute.return_value.mappings.return_value.all.return_value = [feature_snapshot]
     with patch("streaming.producer.get_engine", return_value=engine):
         events = producer.fetch_events(limit=1)
     assert events[0]["entity_id"] == 1
@@ -35,6 +27,7 @@ def test_fetch_events() -> None:
 
 @pytest.mark.asyncio
 async def test_send_with_retries_success() -> None:
+    """Функция проверки успешной отправки события с повторами"""
     prod = AsyncMock()
     await producer._send_with_retries(prod, "credit.events", {"entity_id": 1})
     prod.send_and_wait.assert_awaited()
@@ -42,6 +35,7 @@ async def test_send_with_retries_success() -> None:
 
 @pytest.mark.asyncio
 async def test_produce_events() -> None:
+    """Функция проверки публикации событий в топик"""
     fake_producer = AsyncMock()
     fake_producer.start = AsyncMock()
     fake_producer.stop = AsyncMock()

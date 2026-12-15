@@ -1,4 +1,3 @@
--- Logical schemas for credit scoring data layers
 CREATE SCHEMA IF NOT EXISTS raw;
 CREATE SCHEMA IF NOT EXISTS cleaned;
 CREATE SCHEMA IF NOT EXISTS features;

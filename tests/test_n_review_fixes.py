@@ -1,23 +1,23 @@
-"""Тесты закрытия N1–N4 reviewer."""
+"""Модуль проверки закрытия замечаний ревью N1-N4"""
+
+# pylint: disable=protected-access
 
 import json
-from pathlib import Path
 from unittest.mock import patch
 
 import redis
 from fastapi.testclient import TestClient
 
+import api.deps as deps_mod
 from api.main import app
-import api.main as main_mod
 from src.data.clean import MODEL_CLIP_SPECS, derive_score_features
 from src.feature_store import online
 from src.utils.config import PROJECT_ROOT
 
 
 def test_metrics_has_importance_without_svm() -> None:
-    metrics = json.loads(
-        (PROJECT_ROOT / "data" / "processed" / "metrics.json").read_text(encoding="utf-8")
-    )
+    """Функция проверки метрик важности признаков без SVM"""
+    metrics = json.loads((PROJECT_ROOT / "data" / "processed" / "metrics.json").read_text(encoding="utf-8"))
     assert "svm_subsample_3k" not in metrics["results"]
     assert "svm_note" not in metrics["results"]
     assert metrics["hypothesis_h1"]["confirmed"] is True
@@ -25,6 +25,7 @@ def test_metrics_has_importance_without_svm() -> None:
 
 
 def test_derive_score_features_clips_and_derives() -> None:
+    """Функция проверки клиппинга и производных признаков скоринга"""
     out = derive_score_features(
         {
             "revolving_util": 50.0,
@@ -47,6 +48,7 @@ def test_derive_score_features_clips_and_derives() -> None:
 
 
 def test_redis_client_has_timeouts() -> None:
+    """Функция проверки таймаутов клиента Redis"""
     online.reset_redis_client()
     with patch("src.feature_store.online.redis.Redis") as redis_cls:
         redis_cls.return_value = redis.Redis(host="localhost")
@@ -58,14 +60,15 @@ def test_redis_client_has_timeouts() -> None:
 
 
 def test_score_response_includes_features_source() -> None:
-    main_mod._bundle = {
+    """Функция проверки источника признаков в ответе скоринга"""
+    deps_mod._bundle = {
         "model": object(),
         "feature_columns": [],
         "model_name": "x",
     }
     with (
-        patch("api.main.predict_proba_one", return_value=(0.1, 1.0)),
-        patch("api.main.online_fs.ping", return_value=True),
+        patch("api.deps.predict_proba_one", return_value=(0.1, 1.0)),
+        patch("api.deps.online_fs.ping", return_value=True),
     ):
         client = TestClient(app)
         response = client.post(
@@ -85,4 +88,4 @@ def test_score_response_includes_features_source() -> None:
         )
     assert response.status_code == 200
     assert response.json()["features_source"] == "request"
-    main_mod._bundle = None
+    deps_mod._bundle = None

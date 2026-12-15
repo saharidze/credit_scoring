@@ -1,4 +1,4 @@
-"""Unit-тесты download без сети."""
+"""Модуль проверки загрузки датасета из архива без сети"""
 
 import io
 import zipfile
@@ -9,6 +9,11 @@ from src.data.download import download_dataset, load_raw_frame
 
 
 def test_download_dataset_from_zip(tmp_path: Path) -> None:
+    """Функция проверки распаковки обучающей выборки из zip-ответа
+
+    Args:
+        tmp_path (Path): Временный каталог pytest
+    """
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as archive:
         archive.writestr(

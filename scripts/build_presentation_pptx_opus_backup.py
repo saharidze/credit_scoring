@@ -268,8 +268,12 @@ def add_footer(slide: Slide, page: int, total: int) -> None:
         page (int): Номер слайда.
         total (int): Всего слайдов.
     """
-    add_text(slide, (MARGIN, 7.02, 8.0, 0.28), [("Credit Scoring · Вариант В · Give Me Some Credit", FOOTER)])
-    add_text(slide, (SLIDE_W - MARGIN - 2.0, 7.02, 2.0, 0.28), [(f"{page} / {total}", FOOTER)], PP_ALIGN.RIGHT)
+    add_text(
+        slide, (MARGIN, 7.02, 8.0, 0.28), [("Credit Scoring · Вариант В · Give Me Some Credit", FOOTER)]
+    )
+    add_text(
+        slide, (SLIDE_W - MARGIN - 2.0, 7.02, 2.0, 0.28), [(f"{page} / {total}", FOOTER)], PP_ALIGN.RIGHT
+    )
 
 
 def add_flow(slide: Slide, box: Box, steps: list[tuple[str, str]]) -> None:
@@ -309,8 +313,12 @@ def add_bar_rows(slide: Slide, box: Box, rows: list, color: RGBColor, label_w: f
         add_text(slide, (left, y, label_w - 0.2, row_h), lines, PP_ALIGN.RIGHT, MSO_ANCHOR.MIDDLE)
         bar_w = max(value * scale, 0.05)
         add_card(slide, (left + label_w, y + (row_h - BAR_H) / 2, bar_w, BAR_H), color, MSO_SHAPE.RECTANGLE)
-        value_box = (left + label_w + bar_w + 0.15, y, BAR_VALUE_W, row_h)
-        add_text(slide, value_box, [(text, BAR_VALUE)], anchor=MSO_ANCHOR.MIDDLE)
+        add_text(
+            slide,
+            (left + label_w + bar_w + 0.15, y, BAR_VALUE_W, row_h),
+            [(text, BAR_VALUE)],
+            anchor=MSO_ANCHOR.MIDDLE,
+        )
 
 
 def add_table(
@@ -329,8 +337,13 @@ def add_table(
         widths (list[float]): Ширины колонок в дюймах.
         highlight (int): Индекс выделяемой строки.
     """
-    size = (Inches(sum(widths)), Inches(TABLE_ROW_H * len(rows)))
-    table = slide.shapes.add_table(len(rows), len(widths), *(Inches(v) for v in origin), *size).table
+    table = slide.shapes.add_table(
+        len(rows),
+        len(widths),
+        *(Inches(v) for v in origin),
+        Inches(sum(widths)),
+        Inches(TABLE_ROW_H * len(rows)),
+    ).table
     for column, width in zip(table.columns, widths):
         column.width = Inches(width)
     for r, values in enumerate(rows):
@@ -472,7 +485,9 @@ def slide_title(slide: Slide, _facts: dict) -> None:
     """
     slide.background.fill.solid()
     slide.background.fill.fore_color.rgb = NAVY
-    add_text(slide, (1.0, 1.75, 11.3, 0.4), [("ИТОГОВАЯ АТТЕСТАЦИЯ · ИНЖЕНЕР-АРХИТЕКТОР ИИ", (16, True, SKY))])
+    add_text(
+        slide, (1.0, 1.75, 11.3, 0.4), [("ИТОГОВАЯ АТТЕСТАЦИЯ · ИНЖЕНЕР-АРХИТЕКТОР ИИ", (16, True, SKY))]
+    )
     add_text(slide, (1.0, 2.2, 11.3, 1.1), [("Credit Scoring", (60, True, WHITE))])
     add_card(slide, (1.0, 3.45, 1.4, 0.08), SKY, MSO_SHAPE.RECTANGLE)
     subtitle = [
@@ -480,7 +495,11 @@ def slide_title(slide: Slide, _facts: dict) -> None:
         (f"от CSV до решения быстрее {SLA_MS} мс", (28, False, WHITE)),
     ]
     add_text(slide, (1.0, 3.8, 11.3, 1.2), subtitle)
-    add_text(slide, (1.0, 5.75, 11.3, 0.4), [("Вариант В · Банковская сфера · датасет Give Me Some Credit", (18, False, SKY))])
+    add_text(
+        slide,
+        (1.0, 5.75, 11.3, 0.4),
+        [("Вариант В · Банковская сфера · датасет Give Me Some Credit", (18, False, SKY))],
+    )
     slide.notes_slide.notes_text_frame.text = (
         "Здравствуйте! Тема — кредитный скоринг, вариант В. За семь минут покажу сервис целиком: "
         "от сырого CSV до решения по заявке быстрее 200 миллисекунд."
@@ -509,7 +528,9 @@ def slide_task(slide: Slide, _facts: dict) -> None:
     lefts, width = columns(3)
     for left, (value, label) in zip(lefts, targets):
         add_stat(slide, (left, 3.8, width, 1.95), value, label)
-    scope = "Рамки ТЗ: публичный стек (PyPI + Docker Hub) · Docker Compose · тесты > 60% · health/ready-пробы"
+    scope = (
+        "Рамки ТЗ: публичный стек (PyPI + Docker Hub) · Docker Compose · тесты > 60% · health/ready-пробы"
+    )
     add_text(slide, (MARGIN, 6.1, CONTENT_W, 0.6), [(scope, NOTE)])
     slide.notes_slide.notes_text_frame.text = (
         "Банк получает заявку и должен решить: одобрить или отказать. Модель оценивает вероятность "
@@ -541,7 +562,8 @@ def slide_architecture(slide: Slide, _facts: dict) -> None:
     slide.notes_slide.notes_text_frame.text = (
         "Система из двух контуров. Batch: CSV проходит четыре слоя PostgreSQL, попадает в офлайн "
         "Feature Store, на нём обучаем модель и сохраняем model.joblib. Online: события идут через Kafka, "
-        "consumer пишет признаки в PostgreSQL и Redis, а FastAPI берёт их из Redis и отвечает быстрее 200 мс."
+        "consumer пишет признаки в PostgreSQL и Redis, а FastAPI берёт их из Redis "
+        "и отвечает быстрее 200 мс."
     )
 
 
@@ -665,7 +687,9 @@ def slide_results(slide: Slide, facts: dict) -> None:
         rows.append([label, f"{res['auc_roc']:.4f}", f"{res['recall']:.2f}", f"{res['infer_ms_one']:.1f}"])
     best_row = list(MODEL_LABELS).index(facts["best_model"]) + 1
     add_table(slide, (MARGIN, TOP + 0.05), rows, [3.4, 1.75, 1.5, 1.95], best_row)
-    footnote = f"Holdout 20% = {fmt_int(facts['n_test'])} заявок · Recall — доля пойманных дефолтов при пороге 0.5"
+    footnote = (
+        f"Holdout 20% = {fmt_int(facts['n_test'])} заявок · Recall — доля пойманных дефолтов при пороге 0.5"
+    )
     add_text(slide, (MARGIN, 5.95, 8.6, 0.8), [(footnote, NOTE)])
     side_w = SLIDE_W - MARGIN - 9.55
     add_stat(slide, (9.55, TOP + 0.05, side_w, 1.75), auc, f"AUC-ROC · +{facts['gain']:.3f} к LogReg")
@@ -692,7 +716,9 @@ def slide_importance(slide: Slide, facts: dict) -> None:
         "Решают просрочки и загрузка лимитов, а не возраст",
     )
     top = sorted(imp.items(), key=lambda kv: kv[1], reverse=True)[:5]
-    rows = [([(FEATURE_LABELS.get(name, name), BAR_LABEL), (name, CODE)], val, f"{val:.3f}") for name, val in top]
+    rows = [
+        ([(FEATURE_LABELS.get(name, name), BAR_LABEL), (name, CODE)], val, f"{val:.3f}") for name, val in top
+    ]
     add_bar_rows(slide, (MARGIN, TOP, 8.7, 4.1), rows, ACCENT, 3.9)
     side_w = SLIDE_W - MARGIN - 9.6
     add_stat(slide, (9.6, TOP, side_w, 2.0), f"×{ratio:.1f}", "просрочки важнее возраста по ΔAUC")
@@ -718,9 +744,13 @@ def slide_fairness(slide: Slide, facts: dict) -> None:
     fpr = facts["best"]["fairness"]["fpr_by_age"]
     title = f"Модель строже к молодым: FPR gap {gap:.2f} при цели {FPR_GAP_TARGET}"
     add_header(slide, f"Fairness · H3 {mark(facts['verdicts'][2])}", title)
-    rows = [([(f"{group.replace('-', '–')} лет", BAR_LABEL)], val, f"{val:.0%}") for group, val in fpr.items()]
+    rows = [
+        ([(f"{group.replace('-', '–')} лет", BAR_LABEL)], val, f"{val:.0%}") for group, val in fpr.items()
+    ]
     add_bar_rows(slide, (MARGIN, TOP, 8.1, 3.4), rows, RED, 1.8)
-    add_text(slide, (MARGIN, 5.55, 8.1, 0.8), [("FPR — доля надёжных клиентов, которым модель отказала", NOTE)])
+    add_text(
+        slide, (MARGIN, 5.55, 8.1, 0.8), [("FPR — доля надёжных клиентов, которым модель отказала", NOTE)]
+    )
     side = (9.0, SLIDE_W - MARGIN - 9.0)
     add_stat(slide, (side[0], TOP, side[1], 1.8), f"{gap:.2f}", f"FPR gap · цель < {FPR_GAP_TARGET}", RED)
     bullets = [
@@ -745,7 +775,11 @@ def slide_feature_store(slide: Slide, _facts: dict) -> None:
     """
     add_header(slide, "Feature Store · Streaming", "Офлайн — PostgreSQL, онлайн — Redis, поток — Kafka")
     blocks = [
-        ("Offline", "PostgreSQL", ["Снапшоты признаков для обучения", "SQL-backfill", "snapshot + entity_features"]),
+        (
+            "Offline",
+            "PostgreSQL",
+            ["Снапшоты признаков для обучения", "SQL-backfill", "snapshot + entity_features"],
+        ),
         ("Online", "Redis", ["JSON по entity_id", "Таймаут 50 мс", "Нет ответа → признаки из запроса"]),
         (
             "Streaming",
@@ -801,7 +835,10 @@ def slide_limits(slide: Slide, facts: dict) -> None:
     gain = f"+{facts['gain']:.3f}"
     add_header(slide, "Ограничения", "Что не закрыто — и что с этим делать")
     pairs = [
-        (f"FPR gap {facts['gap']:.2f} по возрасту, age — в признаках", "Пороги по группам, fairness-aware post-processing"),
+        (
+            f"FPR gap {facts['gap']:.2f} по возрасту, age — в признаках",
+            "Пороги по группам, fairness-aware post-processing",
+        ),
         ("Порог 0.5 не учитывает цену ошибок", "Порог под cost matrix банка"),
         (
             f"Выбор на том же holdout; {gain} AUC к LogReg < критерия выката +{AB_MIN_GAIN}",
@@ -843,8 +880,17 @@ def slide_summary(slide: Slide, facts: dict) -> None:
     for left, (value, label) in zip(lefts, stats):
         add_stat(slide, (left, TOP, width, 2.0), value, label)
     demo = add_card(slide, (MARGIN, 4.2, CONTENT_W, 0.85), NAVY)
-    write(demo.text_frame, [("Демо:  docker compose up  →  POST /v1/score", (22, True, WHITE))], PP_ALIGN.CENTER)
-    add_text(slide, (MARGIN, 5.5, CONTENT_W, 0.8), [("Спасибо! Готов ответить на вопросы", (34, True, NAVY))], PP_ALIGN.CENTER)
+    write(
+        demo.text_frame,
+        [("Демо:  docker compose up  →  POST /v1/score", (22, True, WHITE))],
+        PP_ALIGN.CENTER,
+    )
+    add_text(
+        slide,
+        (MARGIN, 5.5, CONTENT_W, 0.8),
+        [("Спасибо! Готов ответить на вопросы", (34, True, NAVY))],
+        PP_ALIGN.CENTER,
+    )
     slide.notes_slide.notes_text_frame.text = (
         f"Итог: работающий сервис скоринга — AUC {best['auc_roc']:.2f}, ответ за десятки миллисекунд, "
         f"{COVERAGE} покрытия, две гипотезы из трёх подтверждены. Демо — docker compose up и один "

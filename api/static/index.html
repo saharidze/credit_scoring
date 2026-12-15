@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кредитный скоринг</title>
+<style>
+  :root { --blue: #208feb; --text: #262525; --muted: #979cb9; --gray: #e7e9f1; --red: #d64545; --green: #2e9e5b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Calibri, "Segoe UI", Arial, sans-serif; color: var(--text); background: #f6f7fb; }
+  main { max-width: 1100px; margin: 32px auto; padding: 0 24px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; }
+  h1 { grid-column: 1 / -1; margin: 0; font-size: 30px; text-transform: uppercase; }
+  section { background: #fff; border-radius: 14px; padding: 24px; }
+  .presets { display: flex; gap: 12px; margin-bottom: 20px; }
+  button { font: inherit; font-size: 17px; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; }
+  .preset { background: var(--gray); color: var(--text); }
+  .submit { background: var(--blue); color: #fff; width: 100%; margin-top: 8px; font-weight: bold; }
+  label { display: block; margin-bottom: 14px; font-size: 16px; }
+  label span { display: block; margin-bottom: 4px; }
+  label small { color: var(--muted); }
+  input { width: 100%; font: inherit; font-size: 17px; padding: 8px 10px; border: 1px solid var(--gray); border-radius: 8px; }
+  input.invalid { border-color: var(--red); background: #fdf0f0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  #decision { font-size: 40px; font-weight: bold; margin: 8px 0 16px; }
+  #decision.approve { color: var(--green); }
+  #decision.decline { color: var(--red); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0; font-size: 18px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-weight: bold; }
+  .shadow { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--gray); font-size: 15px; color: var(--muted); }
+  #hints { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--gray); font-size: 17px; }
+  #hints h2 { font-size: 19px; margin: 0 0 10px; }
+  #hints ul { list-style: none; padding: 0; margin: 0; }
+  #hints li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--gray); }
+  #hints .risk { white-space: nowrap; font-weight: bold; }
+  #hints .flip { color: var(--green); }
+  #error { color: var(--red); font-size: 17px; }
+  .explain { grid-column: 1 / -1; }
+  .explain h2 { margin: 0 0 6px; font-size: 22px; }
+  .explain h3 { margin: 24px 0 4px; font-size: 18px; }
+  .explain p { margin: 0 0 12px; font-size: 15px; color: var(--muted); }
+  .scale { position: relative; height: 56px; margin-top: 8px; }
+  .scale .track { position: absolute; top: 12px; left: 0; right: 0; height: 14px; border-radius: 7px; }
+  .scale .mark { position: absolute; top: 4px; width: 4px; height: 30px; margin-left: -2px; border-radius: 2px; }
+  .scale .tick { position: absolute; top: 38px; font-size: 13px; color: var(--muted); transform: translateX(-50%); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: 16px; }
+  .legend span::before { content: ""; display: inline-block; width: 4px; height: 16px; margin-right: 8px; vertical-align: -2px; background: currentColor; }
+  .bars { display: grid; grid-template-columns: minmax(240px, 1.2fr) 2fr 90px; gap: 6px 12px; align-items: center; font-size: 15px; }
+  .bars small { color: var(--muted); }
+  .bar { position: relative; height: 18px; background: #f6f7fb; border-radius: 4px; }
+  .bar i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
+  .bar .axis { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+  .bars b { text-align: right; }
+  .curves { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; }
+  .curves figure { margin: 0; }
+  .curves figcaption { font-size: 15px; margin-bottom: 4px; }
+  .curves svg { width: 100%; height: auto; font-family: inherit; }
+  .placeholder { color: var(--muted); font-size: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Кредитный скоринг</h1>
+  <section>
+    <div class="presets" id="presets"></div>
+    <form id="form" novalidate>
+      <div class="grid" id="fields"></div>
+      <button class="submit" type="submit">Оценить заявку</button>
+    </form>
+  </section>
+  <section>
+    <div id="placeholder" class="placeholder">Заполните форму или выберите пример</div>
+    <div id="result" hidden>
+      <div id="decision"></div>
+      <dl>
+        <dt>Вероятность дефолта</dt><dd id="probability"></dd>
+        <dt id="threshold-label">Порог для возраста</dt><dd id="threshold"></dd>
+        <dt>Время ответа</dt><dd id="latency"></dd>
+        <dt>Модель</dt><dd id="model"></dd>
+      </dl>
+      <div class="shadow" id="shadow"></div>
+      <div id="hints"></div>
+    </div>
+    <div id="error"></div>
+  </section>
+  <section class="explain" id="explain" hidden>
+    <h2>Разбор этой заявки</h2>
+    <h3>Риск относительно порога</h3>
+    <p>Левее порога заявку одобряют, правее отказывают</p>
+    <div class="scale" id="scale"></div>
+    <div class="legend" id="legend"></div>
+    <h3>Что повышает и что снижает риск</h3>
+    <p>На сколько процентных пунктов риск выше (красный) или ниже (зелёный), чем был бы при значении параметра,
+      как у типичного заёмщика из данных</p>
+    <div class="bars" id="bars"></div>
+    <h3>Как изменится риск, если поменять параметр</h3>
+    <p>Точка: значение в заявке. Пунктир: порог. Остальные параметры не меняются</p>
+    <div class="curves" id="curves"></div>
+  </section>
+</main>
+<script>
+const SCORE_URL = "/v1/score";
+const HINTS_URL = "/v1/hints";
+const MAX_TRIES = 50;
+const rnd = (lo, hi) => Number((lo + Math.random() * (hi - lo)).toFixed(2));
+const int = (lo, hi) => Math.floor(lo + Math.random() * (hi - lo + 1));
+const income = (lo, hi) => Math.round(Math.exp(Math.log(lo) + Math.random() * Math.log(hi / lo)) / 100) * 100;
+const PROFILES = [
+  {
+    label: "Надёжный заёмщик",
+    accept: (r) => r.decision === "approve" && r.default_probability < 0.3,
+    make: () => ({
+      revolving_util: rnd(0, 0.35), age: int(30, 70), past_due_30_59: 0, debt_ratio: rnd(0.05, 0.4),
+      monthly_income: income(3000, 40000), num_open_loans: int(2, 12), times_90_late: 0,
+      real_estate_loans: int(0, 3), past_due_60_89: 0, num_dependents: int(0, 3),
+    }),
+  },
+  {
+    label: "Высокий риск",
+    accept: (r) => r.decision === "decline" && r.default_probability > 0.8,
+    make: () => ({
+      revolving_util: rnd(0.6, 1.2), age: int(21, 45), past_due_30_59: int(1, 4), debt_ratio: rnd(0.4, 1.5),
+      monthly_income: income(1000, 8000), num_open_loans: int(4, 15), times_90_late: int(0, 3),
+      real_estate_loans: int(0, 1), past_due_60_89: int(0, 2), num_dependents: int(0, 4),
+    }),
+  },
+  {
+    label: "Пограничный случай",
+    accept: (r, want) => r.decision === want && Math.abs(r.default_probability - r.threshold) < 0.05,
+    make: () => ({
+      revolving_util: rnd(0.3, 1), age: int(21, 60), past_due_30_59: int(0, 1), debt_ratio: rnd(0.3, 1),
+      monthly_income: income(1500, 12000), num_open_loans: int(3, 12), times_90_late: 0,
+      real_estate_loans: int(0, 2), past_due_60_89: 0, num_dependents: int(0, 3),
+    }),
+  },
+];
+const DECISIONS = { approve: "Одобрить", decline: "Отказать" };
+const pct = (value) => (value * 100).toFixed(1).replace(".", ",") + "%";
+const num = (value, digits) => value.toFixed(digits).replace(".", ",");
+const byId = (id) => document.getElementById(id);
+let fields = [];
+
+function renderForm(schema) {
+  fields = Object.entries(schema.properties).filter(([, prop]) => prop.type);
+  for (const [name, prop] of fields) {
+    const label = document.createElement("label");
+    const caption = document.createElement("span");
+    caption.textContent = prop.description;
+    const hint = document.createElement("small");
+    hint.textContent = ` от ${prop.minimum} до ${prop.maximum}`;
+    caption.append(hint);
+    const input = document.createElement("input");
+    Object.assign(input, { name, type: "number", min: prop.minimum, max: prop.maximum, required: true });
+    input.step = prop.type === "integer" ? "1" : "any";
+    label.append(caption, input);
+    byId("fields").append(label);
+  }
+  for (const profile of PROFILES) {
+    const button = document.createElement("button");
+    Object.assign(button, { type: "button", className: "preset", textContent: profile.label });
+    button.addEventListener("click", () => generate(profile));
+    byId("presets").append(button);
+  }
+}
+
+async function generate(profile) {
+  let example;
+  const want = Math.random() < 0.5 ? "approve" : "decline";
+  for (let i = 0; i < MAX_TRIES; i++) {
+    example = profile.make();
+    try {
+      const response = await fetch(SCORE_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(example),
+      });
+      if (response.ok && profile.accept(await response.json(), want)) break;
+    } catch {
+      break;
+    }
+  }
+  fill(example);
+  score();
+}
+
+function fill(example) {
+  for (const [name] of fields) byId("form").elements[name].value = example[name];
+}
+
+function payload() {
+  const body = {};
+  for (const [name] of fields) {
+    const raw = byId("form").elements[name].value;
+    body[name] = raw === "" ? null : Number(raw);
+  }
+  return body;
+}
+
+function showError(text) {
+  byId("result").hidden = true;
+  byId("explain").hidden = true;
+  byId("placeholder").hidden = true;
+  byId("error").textContent = text;
+}
+
+async function score() {
+  byId("error").textContent = "";
+  for (const input of byId("form").elements) input.classList?.remove("invalid");
+  let response;
+  try {
+    response = await fetch(SCORE_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload()),
+    });
+  } catch {
+    showError("Сервис недоступен");
+    return;
+  }
+  if (response.status === 422) {
+    const { detail } = await response.json();
+    for (const item of detail || []) byId("form").elements[item.loc?.[1]]?.classList.add("invalid");
+    showError("Проверьте подсвеченные поля: значение пустое или вне допустимых границ");
+    return;
+  }
+  if (!response.ok) {
+    showError(`Сервис не смог оценить заявку, код ${response.status}`);
+    return;
+  }
+  const body = await response.json();
+  byId("placeholder").hidden = true;
+  byId("result").hidden = false;
+  byId("decision").textContent = DECISIONS[body.decision] || body.decision;
+  byId("decision").className = body.decision;
+  byId("probability").textContent = pct(body.default_probability);
+  byId("threshold-label").textContent = `Порог для ${body.age_group} лет`;
+  byId("threshold").textContent = num(body.threshold, 2);
+  byId("latency").textContent = `${num(body.latency_ms, 1)} мс`;
+  byId("model").textContent = body.model_name;
+  byId("shadow").textContent = body.shadow_probability == null ? ""
+    : `Контрольная модель (Logistic Regression, общий порог 0,5, на решение не влияет): ${pct(body.shadow_probability)}, `
+      + (DECISIONS[body.shadow_decision] || body.shadow_decision).toLowerCase();
+  loadHints();
+  loadExplain(body);
+}
+
+async function loadHints() {
+  const box = byId("hints");
+  box.replaceChildren();
+  let body;
+  try {
+    const response = await fetch(HINTS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload()),
+    });
+    if (!response.ok) return;
+    body = await response.json();
+  } catch {
+    return;
+  }
+  const title = document.createElement("h2");
+  if (!body.hints.length) {
+    title.textContent = "Изменения доступных параметров риск не снижают";
+    box.append(title);
+    return;
+  }
+  title.textContent = body.decision === "approve"
+    ? "Заявку одобрят. Снизить риск ещё сильнее поможет:"
+    : "Что поможет получить одобрение:";
+  const list = document.createElement("ul");
+  for (const hint of body.hints) {
+    const item = document.createElement("li");
+    const text = document.createElement("span");
+    text.textContent = hint.label;
+    const risk = document.createElement("span");
+    risk.className = "risk" + (body.decision === "decline" && hint.decision === "approve" ? " flip" : "");
+    risk.textContent = `${pct(body.default_probability)} до ${pct(hint.default_probability)}`
+      + (body.decision === "decline" && hint.decision === "approve" ? ", одобрят" : "");
+    item.append(text, risk);
+    list.append(item);
+  }
+  box.append(title, list);
+}
+
+const EXPLAIN_URL = "/v1/explain";
+const SVG_NS = "http://www.w3.org/2000/svg";
+const CHART = { width: 360, height: 170, left: 40, right: 12, top: 10, bottom: 28 };
+const fmt = (value) => value.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+const label = (name) => fields.find(([field]) => field === name)?.[1].description || name;
+
+function node(tag, attrs = {}, text = "", ns = null) {
+  const el = ns ? document.createElementNS(ns, tag) : document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+  if (text) el.textContent = text;
+  return el;
+}
+
+function renderScale(score) {
+  const at = (p) => `${Math.min(Math.max(p, 0), 1) * 100}%`;
+  const track = node("div", { class: "track" });
+  track.style.background = `linear-gradient(90deg, #cdebd8 0 ${at(score.threshold)}, #f6d3d3 ${at(score.threshold)} 100%)`;
+  const marks = [
+    [score.default_probability, `Заявка ${pct(score.default_probability)}`,
+      score.decision === "approve" ? "var(--green)" : "var(--red)"],
+    [score.threshold, `Порог для ${score.age_group} лет ${num(score.threshold, 2)}`, "var(--text)"],
+  ];
+  if (score.shadow_probability != null) {
+    marks.push([score.shadow_probability, `Logistic Regression ${pct(score.shadow_probability)}`, "var(--blue)"]);
+  }
+  byId("scale").replaceChildren(track);
+  for (const tick of [0, 0.5, 1]) {
+    const el = node("span", { class: "tick" }, `${tick * 100}%`);
+    el.style.left = at(tick);
+    byId("scale").append(el);
+  }
+  byId("legend").replaceChildren();
+  for (const [p, text, color] of marks.reverse()) {
+    const mark = node("div", { class: "mark" });
+    Object.assign(mark.style, { left: at(p), background: color });
+    byId("scale").append(mark);
+    const item = node("span", {}, text);
+    item.style.color = color;
+    byId("legend").prepend(item);
+  }
+}
+
+function renderBars(contributions) {
+  const box = byId("bars");
+  box.replaceChildren();
+  if (!contributions.length) {
+    box.append(node("span", {}, "Все параметры как у типичного заёмщика"));
+    return;
+  }
+  const scale = Math.max(...contributions.map((c) => Math.abs(c.delta)), 0.01);
+  for (const c of contributions) {
+    const caption = node("span", {}, label(c.feature) + " ");
+    caption.append(node("small", {}, `у типичного ${fmt(c.typical)}`));
+    const bar = node("div", { class: "bar" });
+    const fill = node("i");
+    const width = (Math.abs(c.delta) / scale) * 50;
+    Object.assign(fill.style, {
+      left: c.delta >= 0 ? "50%" : `${50 - width}%`,
+      width: `${width}%`,
+      background: c.delta >= 0 ? "var(--red)" : "var(--green)",
+    });
+    bar.append(fill, node("span", { class: "axis" }));
+    const sign = c.delta >= 0 ? "+" : "−";
+    box.append(caption, bar, node("b", {}, `${sign}${num(Math.abs(c.delta) * 100, 1)} п.п.`));
+  }
+}
+
+function renderCurve(curve, threshold, decision) {
+  const { width, height, left, right, top, bottom } = CHART;
+  const scaleX = curve.feature === "monthly_income" ? (v) => Math.log(Math.max(v, 1)) : (v) => v;
+  const xs = curve.points.map((p) => scaleX(p.value));
+  const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+  const x = (v) => left + ((scaleX(v) - x0) / (x1 - x0 || 1)) * (width - left - right);
+  const y = (p) => top + (1 - p) * (height - top - bottom);
+  const svg = node("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": label(curve.feature) }, "", SVG_NS);
+  svg.append(node("rect", {
+    x: left, y: y(threshold), width: width - left - right, height: y(0) - y(threshold), fill: "#eef8f2",
+  }, "", SVG_NS));
+  for (const tick of [0, 0.5, 1]) {
+    svg.append(node("line", { x1: left, x2: width - right, y1: y(tick), y2: y(tick), stroke: "#e7e9f1" }, "", SVG_NS));
+    svg.append(node("text", { x: left - 6, y: y(tick) + 4, "text-anchor": "end", "font-size": 12, fill: "#979cb9" },
+      `${tick * 100}%`, SVG_NS));
+  }
+  svg.append(node("line", {
+    x1: left, x2: width - right, y1: y(threshold), y2: y(threshold), stroke: "#979cb9", "stroke-dasharray": "5 4",
+  }, "", SVG_NS));
+  const path = curve.points.map((p) => `${x(p.value)},${y(p.default_probability)}`).join(" ");
+  svg.append(node("polyline", { points: path, fill: "none", stroke: "#208feb", "stroke-width": 2.5 }, "", SVG_NS));
+  const current = curve.points.find((p) => p.value === curve.current);
+  if (current) {
+    svg.append(node("circle", {
+      cx: x(current.value), cy: y(current.default_probability), r: 6,
+      fill: decision === "approve" ? "#2e9e5b" : "#d64545", stroke: "#fff", "stroke-width": 2,
+    }, "", SVG_NS));
+  }
+  const first = curve.points[0].value;
+  const last = curve.points[curve.points.length - 1].value;
+  for (const [value, anchor] of [[first, "start"], [curve.current, "middle"], [last, "end"]]) {
+    svg.append(node("text", {
+      x: x(value), y: height - 8, "text-anchor": anchor, "font-size": 12,
+      fill: value === curve.current ? "#262525" : "#979cb9", "font-weight": value === curve.current ? "bold" : "normal",
+    }, fmt(value), SVG_NS));
+  }
+  const figure = node("figure");
+  figure.append(node("figcaption", {}, label(curve.feature)), svg);
+  return figure;
+}
+
+async function loadExplain(score) {
+  let body;
+  try {
+    const response = await fetch(EXPLAIN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload()),
+    });
+    if (!response.ok) return;
+    body = await response.json();
+  } catch {
+    return;
+  }
+  renderScale(score);
+  renderBars(body.contributions);
+  byId("curves").replaceChildren(...body.curves.map((c) => renderCurve(c, score.threshold, score.decision)));
+  byId("explain").hidden = false;
+}
+
+byId("form").addEventListener("submit", (event) => { event.preventDefault(); score(); });
+
+fetch("/openapi.json")
+  .then((response) => response.json())
+  .then((spec) => renderForm(spec.components.schemas.ScoreRequest))
+  .catch(() => showError("Не удалось загрузить описание полей"));
+</script>
+</body>
+</html>

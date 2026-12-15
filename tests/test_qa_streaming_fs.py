@@ -1,37 +1,19 @@
-"""QA: online feature store (Redis) и streaming persist_event (PG + Redis)."""
+"""Модуль проверки онлайн-хранилища признаков и записи потока событий"""
 
 import json
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from src.feature_store import online
 from streaming import consumer
 from streaming.consumer import consume_forever, persist_event
-
-EVENT = {
-    "entity_id": "7",
-    "revolving_util": "0.4",
-    "debt_ratio": 0.2,
-    "monthly_income": 4500,
-    "age": 33.0,
-    "num_open_loans": 5,
-    "total_past_due": 1,
-    "income_per_dependent": 4500,
-    "high_util_flag": 0,
-    "key_rate": 16.0,
-}
-
-
-def _engine():
-    engine = MagicMock()
-    conn = MagicMock()
-    engine.begin.return_value.__enter__.return_value = conn
-    engine.begin.return_value.__exit__.return_value = False
-    return engine, conn
+from tests.stubs import STREAM_EVENT as EVENT
+from tests.stubs import FakeConsumer, kafka_message
 
 
 def test_online_get_missing_returns_none() -> None:
+    """Функция проверки пустого чтения отсутствующего ключа признаков"""
     fake = MagicMock()
     fake.get.return_value = None
     with patch("src.feature_store.online.get_redis_client", return_value=fake):
@@ -40,6 +22,7 @@ def test_online_get_missing_returns_none() -> None:
 
 
 def test_online_put_uses_key_and_keeps_only_snapshot_features() -> None:
+    """Функция проверки ключа записи и отсечения лишних полей снимка"""
     fake = MagicMock()
     with patch("src.feature_store.online.get_redis_client", return_value=fake):
         online.put_features(5, {"age": 30, "password": "x", "key_rate": None})
@@ -49,6 +32,7 @@ def test_online_put_uses_key_and_keeps_only_snapshot_features() -> None:
 
 
 def test_online_put_overwrites_previous_value() -> None:
+    """Функция проверки перезаписи предыдущего снимка признаков"""
     store: dict[str, str] = {}
     fake = MagicMock()
     fake.set.side_effect = store.__setitem__
@@ -60,6 +44,7 @@ def test_online_put_overwrites_previous_value() -> None:
 
 
 def test_ping_true_when_redis_answers() -> None:
+    """Функция проверки ответа ping при доступном Redis"""
     fake = MagicMock()
     fake.ping.return_value = True
     with patch("src.feature_store.online.get_redis_client", return_value=fake):
@@ -67,13 +52,19 @@ def test_ping_true_when_redis_answers() -> None:
 
 
 def test_get_redis_client_uses_settings() -> None:
+    """Функция проверки параметров клиента Redis из настроек"""
     with patch("src.feature_store.online.redis.Redis") as redis_cls:
         online.get_redis_client()
     assert redis_cls.call_args.kwargs["decode_responses"] is True
 
 
-def test_persist_event_pg_params_and_redis_payload() -> None:
-    engine, conn = _engine()
+def test_persist_event_pg_params_and_redis_payload(snapshot_engine: tuple) -> None:
+    """Функция проверки параметров записи события в Postgres и Redis
+
+    Args:
+        snapshot_engine (tuple): Движок Postgres и соединение транзакции
+    """
+    engine, conn = snapshot_engine
     with (
         patch("streaming.consumer.get_engine", return_value=engine),
         patch("streaming.consumer.put_features") as put,
@@ -88,8 +79,13 @@ def test_persist_event_pg_params_and_redis_payload() -> None:
     assert "entity_id" not in features
 
 
-def test_persist_event_key_rate_optional() -> None:
-    engine, conn = _engine()
+def test_persist_event_key_rate_optional(snapshot_engine: tuple) -> None:
+    """Функция проверки пустой ключевой ставки в снимке признаков
+
+    Args:
+        snapshot_engine (tuple): Движок Postgres и соединение транзакции
+    """
+    engine = snapshot_engine[0]
     event = {k: v for k, v in EVENT.items() if k != "key_rate"}
     with (
         patch("streaming.consumer.get_engine", return_value=engine),
@@ -99,8 +95,13 @@ def test_persist_event_key_rate_optional() -> None:
     assert put.call_args[0][1]["key_rate"] is None
 
 
-def test_persist_event_pg_failure_skips_redis() -> None:
-    engine, conn = _engine()
+def test_persist_event_pg_failure_skips_redis(snapshot_engine: tuple) -> None:
+    """Функция проверки пропуска Redis при ошибке записи в Postgres
+
+    Args:
+        snapshot_engine (tuple): Движок Postgres и соединение транзакции
+    """
+    engine, conn = snapshot_engine
     conn.execute.side_effect = RuntimeError("pg")
     with (
         patch("streaming.consumer.get_engine", return_value=engine),
@@ -112,6 +113,7 @@ def test_persist_event_pg_failure_skips_redis() -> None:
 
 
 def test_persist_event_missing_field_raises_before_io() -> None:
+    """Функция проверки ошибки до обращения к базе при неполном событии"""
     with (
         patch("streaming.consumer.get_engine") as get_engine,
         patch("streaming.consumer.put_features") as put,
@@ -122,29 +124,9 @@ def test_persist_event_missing_field_raises_before_io() -> None:
     put.assert_not_called()
 
 
-class _FakeConsumer:
-    def __init__(self, messages):
-        self._messages = messages
-        self.start = AsyncMock()
-        self.stop = AsyncMock()
-        self.commit = AsyncMock()
-
-    def __aiter__(self):
-        return self._gen()
-
-    async def _gen(self):
-        for msg in self._messages:
-            yield msg
-
-
-def _msg(offset: int, event: dict):
-    return MagicMock(
-        topic="t", partition=0, offset=offset, value=json.dumps(event).encode("utf-8")
-    )
-
-
 async def test_consume_forever_commits_after_persist() -> None:
-    fake = _FakeConsumer([_msg(10, EVENT), _msg(11, EVENT)])
+    """Функция проверки коммита оффсета после успешной записи события"""
+    fake = FakeConsumer([kafka_message(10, EVENT), kafka_message(11, EVENT)])
     calls: list[str] = []
     with (
         patch.object(consumer, "AIOKafkaConsumer", return_value=fake),
@@ -159,7 +141,8 @@ async def test_consume_forever_commits_after_persist() -> None:
 
 
 async def test_consume_forever_no_commit_when_persist_fails() -> None:
-    fake = _FakeConsumer([_msg(1, EVENT)])
+    """Функция проверки отсутствия коммита при ошибке записи события"""
+    fake = FakeConsumer([kafka_message(1, EVENT)])
     with (
         patch.object(consumer, "AIOKafkaConsumer", return_value=fake),
         patch.object(consumer, "persist_event", side_effect=RuntimeError("boom")),

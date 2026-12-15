@@ -1,124 +1,14 @@
-"""Модуль FastAPI сервиса кредитного скоринга."""
+"""Модуль запуска сервиса кредитного скоринга"""
 
-from __future__ import annotations
+from fastapi import FastAPI
+from uvicorn import run
 
-import logging
-import time
-from contextlib import asynccontextmanager
-
-from fastapi import FastAPI, HTTPException
-from sqlalchemy import text
-
-from api.schemas import HealthResponse, ScoreRequest, ScoreResponse
-from src.data.clean import FEATURE_COLUMNS, derive_score_features
-from src.feature_store import online as online_fs
-from src.models.train import load_model_bundle, predict_proba_one
+from api.app import get_app
 from src.utils.config import get_settings
-from src.utils.db import get_engine
 
-logger = logging.getLogger(__name__)
-THRESHOLD = 0.5
-_bundle: dict | None = None
+app: FastAPI = get_app()
 
 
-def _get_bundle() -> dict:
-    global _bundle
-    if _bundle is None:
-        _bundle = load_model_bundle()
-    return _bundle
-
-
-@asynccontextmanager
-async def lifespan(_: FastAPI):
-    """Жизненный цикл: прогрев модели при старте."""
-    logging.basicConfig(level=get_settings().log_level)
-    try:
-        _get_bundle()
-        logger.info("model loaded")
-    except Exception:
-        logger.exception("model not loaded at startup")
-    yield
-
-
-app = FastAPI(
-    title="Credit Scoring API",
-    version="1.0.0",
-    lifespan=lifespan,
-)
-
-
-@app.get("/healthcheck", response_model=HealthResponse)
-def healthcheck() -> HealthResponse:
-    """Эндпоинт liveness."""
-    return HealthResponse(status="ok")
-
-
-@app.get("/readycheck", response_model=HealthResponse)
-def readycheck() -> HealthResponse:
-    """Эндпоинт readiness: PG + Redis + model."""
-    try:
-        with get_engine().connect() as conn:
-            conn.execute(text("SELECT 1"))
-    except Exception:
-        logger.exception("postgres not ready")
-        raise HTTPException(status_code=503, detail="postgres unavailable") from None
-
-    if not online_fs.ping():
-        raise HTTPException(status_code=503, detail="redis unavailable")
-
-    try:
-        _get_bundle()
-    except Exception:
-        logger.exception("model not ready")
-        raise HTTPException(status_code=503, detail="model unavailable") from None
-
-    return HealthResponse(status="ready")
-
-
-@app.post("/v1/score", response_model=ScoreResponse)
-def score(request: ScoreRequest) -> ScoreResponse:
-    """Эндпоинт скоринга одного клиента."""
-    started = time.perf_counter()
-    features = request.model_dump()
-    entity_id = features.pop("entity_id", None)
-    features_source = "request"
-    if entity_id is not None:
-        try:
-            cached = online_fs.get_features(int(entity_id))
-        except Exception:
-            logger.exception("online feature store unavailable, using request values")
-            cached = None
-        if cached:
-            for key in (
-                "revolving_util",
-                "debt_ratio",
-                "monthly_income",
-                "age",
-                "num_open_loans",
-            ):
-                if key in cached and cached[key] is not None:
-                    features[key] = cached[key]
-            features_source = "online"
-
-    features = derive_score_features(features)
-    payload = {col: float(features[col]) for col in FEATURE_COLUMNS}
-    try:
-        bundle = _get_bundle()
-        proba, _ = predict_proba_one(payload, bundle=bundle)
-        model_name = str(bundle["model_name"])
-    except FileNotFoundError:
-        raise HTTPException(status_code=503, detail="model unavailable") from None
-    except Exception:
-        logger.exception("score failed")
-        raise HTTPException(status_code=500, detail="scoring failed") from None
-
-    latency_ms = (time.perf_counter() - started) * 1000
-    decision = "decline" if proba >= THRESHOLD else "approve"
-    return ScoreResponse(
-        default_probability=proba,
-        decision=decision,
-        threshold=THRESHOLD,
-        latency_ms=latency_ms,
-        model_name=model_name,
-        features_source=features_source,
-    )
+if __name__ == "__main__":
+    settings = get_settings()
+    run("api.main:app", host=settings.api_host, port=settings.api_port, reload=False)

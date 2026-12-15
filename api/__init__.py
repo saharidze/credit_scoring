@@ -1,1 +1,0 @@
-"""FastAPI credit scoring service."""

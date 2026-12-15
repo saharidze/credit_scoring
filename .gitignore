@@ -30,3 +30,4 @@ data/processed/*.pkl
 .coverage.*
 dist/
 build/
+.claude/

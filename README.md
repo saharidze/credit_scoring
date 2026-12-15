@@ -55,9 +55,12 @@ data/ sql/ notebooks/ src/ api/ streaming/ tests/ deployment/ docs/
 
 ## API
 
+- Swagger UI: `http://localhost:8000/docs` (OpenAPI: `/openapi.json`)
 - `GET /healthcheck`
 - `GET /readycheck`
 - `POST /v1/score` — тело: признаки клиента, ответ: `default_probability`, `decision`, `latency_ms`
+
+В Swagger есть примеры тел запроса (approve / risky / с `entity_id`).
 
 Пример:
 
@@ -80,7 +83,7 @@ pytest
 - [docs/requirements.md](docs/requirements.md) — требования и гипотезы
 - [docs/architecture.md](docs/architecture.md) — архитектура
 - [docs/report.md](docs/report.md) / [docs/report.pdf](docs/report.pdf)
-- [docs/presentation.pptx](docs/presentation.pptx) — канон для защиты (14 слайдов); сборка: `python scripts/build_presentation_pptx.py`
+- [docs/presentation.pptx](docs/presentation.pptx) — канон для защиты (13 слайдов); сборка: `python scripts/build_presentation_pptx.py`
 
 ## Лицензия данных
 

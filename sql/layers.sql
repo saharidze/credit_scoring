@@ -1,4 +1,3 @@
--- Transform raw -> cleaned (clip outliers, fill nulls)
 INSERT INTO cleaned.credit_applications (
     id, serious_dlqin2yrs, revolving_utilization_of_unsecured_lines, age,
     number_of_time_30_59_days_past_due_not_worse, debt_ratio, monthly_income,
@@ -38,7 +37,6 @@ ON CONFLICT (id) DO UPDATE SET
     number_of_dependents = EXCLUDED.number_of_dependents,
     cleaned_at = NOW();
 
--- cleaned -> features (derived columns)
 INSERT INTO features.credit_features (
     id, serious_dlqin2yrs, revolving_util, age, past_due_30_59, debt_ratio,
     monthly_income, num_open_loans, times_90_late, real_estate_loans,

@@ -1,4 +1,4 @@
-"""Тесты интерпретируемости."""
+"""Модуль проверки важности признаков и запасной сводки SHAP"""
 
 from unittest.mock import MagicMock, patch
 
@@ -10,6 +10,7 @@ from src.models.explain import feature_importance, shap_summary
 
 
 def test_feature_importance_from_coef() -> None:
+    """Функция проверки важности признаков по коэффициентам модели"""
     model = MagicMock()
     model.named_steps = {
         "clf": MagicMock(coef_=np.ones((1, len(FEATURE_COLUMNS))), feature_importances_=None)
@@ -28,6 +29,7 @@ def test_feature_importance_from_coef() -> None:
 
 
 def test_shap_summary_fallback() -> None:
+    """Функция проверки запасного расчёта сводки SHAP без библиотеки shap"""
     model = MagicMock()
     model.feature_importances_ = np.arange(len(FEATURE_COLUMNS), dtype=float)
     x = pd.DataFrame(np.random.randn(20, len(FEATURE_COLUMNS)), columns=FEATURE_COLUMNS)

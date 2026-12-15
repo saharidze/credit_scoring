@@ -1,4 +1,4 @@
-"""Тесты offline feature store."""
+"""Модуль проверки офлайн-хранилища признаков"""
 
 from unittest.mock import MagicMock, patch
 
@@ -6,6 +6,7 @@ from src.feature_store import offline
 
 
 def test_get_offline_features_found() -> None:
+    """Функция проверки чтения найденных офлайн-признаков"""
     engine = MagicMock()
     conn = MagicMock()
     engine.connect.return_value.__enter__.return_value = conn
@@ -20,6 +21,7 @@ def test_get_offline_features_found() -> None:
 
 
 def test_get_offline_features_missing() -> None:
+    """Функция проверки отсутствия офлайн-признаков"""
     engine = MagicMock()
     conn = MagicMock()
     engine.connect.return_value.__enter__.return_value = conn
@@ -30,6 +32,7 @@ def test_get_offline_features_missing() -> None:
 
 
 def test_materialize_snapshot() -> None:
+    """Функция проверки материализации снимка офлайн-признаков"""
     engine = MagicMock()
     conn = MagicMock()
     engine.begin.return_value.__enter__.return_value = conn
@@ -40,6 +43,7 @@ def test_materialize_snapshot() -> None:
 
 
 def test_list_offline_sample() -> None:
+    """Функция проверки выборки офлайн-признаков"""
     engine = MagicMock()
     conn = MagicMock()
     engine.connect.return_value.__enter__.return_value = conn

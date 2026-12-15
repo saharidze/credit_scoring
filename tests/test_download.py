@@ -1,14 +1,13 @@
-"""Тесты загрузки датасета."""
-
-from pathlib import Path
+"""Модуль проверки загрузки и сэмпла датасета"""
 
 import pandas as pd
 
-from src.data.download import COLUMN_MAP, load_raw_frame, write_sample
+from src.data.download import COLUMN_MAP, write_sample
 from src.utils.config import PROJECT_ROOT
 
 
 def test_sample_exists_or_can_be_built() -> None:
+    """Функция проверки наличия или сборки сэмпла обучающей выборки"""
     sample = PROJECT_ROOT / "data" / "samples" / "cs-training-sample.csv"
     if not sample.exists():
         raw = PROJECT_ROOT / "data" / "raw" / "cs-training.csv"
@@ -40,5 +39,6 @@ def test_sample_exists_or_can_be_built() -> None:
 
 
 def test_column_map_covers_target() -> None:
+    """Функция проверки отображения целевой колонки в карте имён"""
     assert "SeriousDlqin2yrs" in COLUMN_MAP
     assert COLUMN_MAP["SeriousDlqin2yrs"] == "serious_dlqin2yrs"

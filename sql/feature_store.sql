@@ -1,4 +1,3 @@
--- Offline feature store: entity-keyed historical features
 CREATE TABLE IF NOT EXISTS feature_store.entity_features (
     entity_id       INTEGER NOT NULL,
     feature_name    TEXT NOT NULL,
@@ -24,7 +23,6 @@ CREATE TABLE IF NOT EXISTS feature_store.feature_snapshot (
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Backfill historical feature rows from features layer
 CREATE OR REPLACE FUNCTION feature_store.backfill_from_features()
 RETURNS INTEGER
 LANGUAGE plpgsql

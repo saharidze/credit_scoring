@@ -1,4 +1,4 @@
-"""Модуль очистки и feature engineering."""
+"""Модуль очистки сырых данных и сборки признаков"""
 
 from __future__ import annotations
 
@@ -26,7 +26,6 @@ TARGET_COLUMN = "serious_dlqin2yrs"
 
 HIGH_UTIL_THRESHOLD = 0.7
 
-# Clip bounds aligned with training clean_frame (model feature names)
 MODEL_CLIP_SPECS: dict[str, tuple[float, float]] = {
     "revolving_util": (0.0, 10.0),
     "age": (18.0, 100.0),
@@ -54,7 +53,15 @@ RAW_CLIP_SPECS = {
 
 
 def clean_frame(frame: pd.DataFrame) -> pd.DataFrame:
-    """Функция очистки пропусков, дубликатов и выбросов."""
+    """
+    Функция очистки пропусков, дубликатов и выбросов
+
+    Args:
+        frame (pd.DataFrame): Сырые данные заёмщиков
+
+    Returns:
+        pd.DataFrame: Очищенная таблица
+    """
     out = frame.copy()
     out = out.drop_duplicates(subset=["id"], keep="first")
     income_median = out["monthly_income"].median()
@@ -64,29 +71,46 @@ def clean_frame(frame: pd.DataFrame) -> pd.DataFrame:
 
     for col, (lo, hi) in RAW_CLIP_SPECS.items():
         out[col] = out[col].clip(lo, hi)
+
     return out
 
 
 def clip_score_features(features: dict[str, Any]) -> dict[str, Any]:
-    """Функция клипа признаков скоринга до границ обучения."""
+    """
+    Функция обрезки признаков скоринга до границ обучения
+
+    Args:
+        features (dict[str, Any]): Признаки одного клиента
+
+    Returns:
+        dict[str, Any]: Признаки после обрезки выбросов
+    """
     out = dict(features)
     for key, (lo, hi) in MODEL_CLIP_SPECS.items():
         if key not in out or out[key] is None:
             continue
+
         value = float(out[key])
         out[key] = min(max(value, lo), hi)
+
     return out
 
 
 def derive_score_features(features: dict[str, Any]) -> dict[str, Any]:
-    """Функция клипа и расчёта производных признаков для инференса."""
+    """
+    Функция обрезки и расчёта производных признаков для инференса
+
+    Args:
+        features (dict[str, Any]): Признаки одного клиента
+
+    Returns:
+        dict[str, Any]: Признаки модели
+    """
     out = clip_score_features(features)
     dependents = max(int(out.get("num_dependents") or 0), 1)
     out["income_per_dependent"] = float(out["monthly_income"]) / dependents
     out["total_past_due"] = int(
-        float(out["past_due_30_59"])
-        + float(out["times_90_late"])
-        + float(out["past_due_60_89"])
+        float(out["past_due_30_59"]) + float(out["times_90_late"]) + float(out["past_due_60_89"])
     )
     out["high_util_flag"] = int(float(out["revolving_util"]) > HIGH_UTIL_THRESHOLD)
     out["age"] = int(out["age"])
@@ -96,11 +120,20 @@ def derive_score_features(features: dict[str, Any]) -> dict[str, Any]:
     out["real_estate_loans"] = int(out["real_estate_loans"])
     out["past_due_60_89"] = int(out["past_due_60_89"])
     out["num_dependents"] = int(out["num_dependents"])
+
     return out
 
 
 def build_features(frame: pd.DataFrame) -> pd.DataFrame:
-    """Функция построения ML-признаков и производных колонок."""
+    """
+    Функция построения признаков модели и производных колонок
+
+    Args:
+        frame (pd.DataFrame): Сырые данные заёмщиков
+
+    Returns:
+        pd.DataFrame: Таблица признаков
+    """
     cleaned = clean_frame(frame)
     features = pd.DataFrame(
         {
@@ -108,33 +141,20 @@ def build_features(frame: pd.DataFrame) -> pd.DataFrame:
             TARGET_COLUMN: cleaned["serious_dlqin2yrs"],
             "revolving_util": cleaned["revolving_utilization_of_unsecured_lines"],
             "age": cleaned["age"].astype(int),
-            "past_due_30_59": cleaned[
-                "number_of_time_30_59_days_past_due_not_worse"
-            ].astype(int),
+            "past_due_30_59": cleaned["number_of_time_30_59_days_past_due_not_worse"].astype(int),
             "debt_ratio": cleaned["debt_ratio"],
             "monthly_income": cleaned["monthly_income"],
-            "num_open_loans": cleaned["number_of_open_credit_lines_and_loans"].astype(
-                int
-            ),
+            "num_open_loans": cleaned["number_of_open_credit_lines_and_loans"].astype(int),
             "times_90_late": cleaned["number_of_times_90_days_late"].astype(int),
-            "real_estate_loans": cleaned["number_real_estate_loans_or_lines"].astype(
-                int
-            ),
-            "past_due_60_89": cleaned[
-                "number_of_time_60_89_days_past_due_not_worse"
-            ].astype(int),
+            "real_estate_loans": cleaned["number_real_estate_loans_or_lines"].astype(int),
+            "past_due_60_89": cleaned["number_of_time_60_89_days_past_due_not_worse"].astype(int),
             "num_dependents": cleaned["number_of_dependents"].astype(int),
         }
     )
-    features["income_per_dependent"] = features["monthly_income"] / features[
-        "num_dependents"
-    ].clip(lower=1)
+    features["income_per_dependent"] = features["monthly_income"] / features["num_dependents"].clip(lower=1)
     features["total_past_due"] = (
-        features["past_due_30_59"]
-        + features["times_90_late"]
-        + features["past_due_60_89"]
+        features["past_due_30_59"] + features["times_90_late"] + features["past_due_60_89"]
     )
-    features["high_util_flag"] = (
-        features["revolving_util"] > HIGH_UTIL_THRESHOLD
-    ).astype(int)
+    features["high_util_flag"] = (features["revolving_util"] > HIGH_UTIL_THRESHOLD).astype(int)
+
     return features

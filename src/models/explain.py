@@ -1,4 +1,4 @@
-"""Модуль интерпретируемости и fairness-отчёта."""
+"""Модуль интерпретируемости модели и отчёта о справедливости"""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import logging
 from typing import Any
 
 import numpy as np
-import pandas as pd
 from sklearn.inspection import permutation_importance
 
 from src.data.clean import FEATURE_COLUMNS
@@ -16,7 +15,15 @@ logger = logging.getLogger(__name__)
 
 
 def feature_importance(limit: int = 5000) -> dict[str, float]:
-    """Функция важности признаков (model-native или permutation proxy)."""
+    """
+    Функция оценки важности признаков модели
+
+    Args:
+        limit (int): Максимум строк выборки
+
+    Returns:
+        dict[str, float]: Важность признаков по убыванию
+    """
     bundle = load_model_bundle()
     model = bundle["model"]
     x, y = prepare_xy(limit=limit)
@@ -37,16 +44,21 @@ def feature_importance(limit: int = 5000) -> dict[str, float]:
 
     return {
         name: float(val)
-        for name, val in sorted(
-            zip(FEATURE_COLUMNS, values), key=lambda item: item[1], reverse=True
-        )
+        for name, val in sorted(zip(FEATURE_COLUMNS, values), key=lambda item: item[1], reverse=True)
     }
 
 
 def shap_summary(limit: int = 1000) -> dict[str, Any]:
-    """Функция краткого SHAP summary (mean |shap|)."""
+    """Функция краткой сводки среднего модуля SHAP
+
+    Args:
+        limit (int): Максимум строк выборки
+
+    Returns:
+        dict[str, Any]: Доступность SHAP и средние модули вкладов
+    """
     try:
-        import shap
+        import shap  # pylint: disable=import-outside-toplevel
     except ImportError:
         return {"available": False, "mean_abs_shap": feature_importance(limit)}
 
@@ -61,16 +73,16 @@ def shap_summary(limit: int = 1000) -> dict[str, Any]:
             # linear / pipeline → LinearExplainer or Kernel
             explainer = shap.Explainer(model.predict_proba, sample)
             explanation = explainer(sample)
-            values = np.abs(explanation.values[..., 1]).mean(axis=0)
+            values = np.abs(explanation.values[..., 1]).mean(axis=0)  # pylint: disable=no-member
         else:
             explainer = shap.TreeExplainer(model)
             values = np.abs(explainer.shap_values(sample)[1]).mean(axis=0)
             if isinstance(values, list):
                 values = np.abs(np.array(values)).mean(axis=0)
-        mean_abs = {
-            name: float(val) for name, val in zip(FEATURE_COLUMNS, np.ravel(values))
-        }
+        mean_abs = {name: float(val) for name, val in zip(FEATURE_COLUMNS, np.ravel(values))}
+
         return {"available": True, "mean_abs_shap": mean_abs}
-    except Exception:
+    except Exception:  # pylint: disable=broad-exception-caught
         logger.exception("shap summary failed, using feature_importance")
+
         return {"available": False, "mean_abs_shap": feature_importance(limit)}

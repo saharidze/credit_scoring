@@ -1,4 +1,4 @@
-"""Модуль Kafka consumer: запись в feature store после успешной обработки."""
+"""Модуль потребителя Kafka и записи в хранилище признаков"""
 
 from __future__ import annotations
 
@@ -19,7 +19,12 @@ logger = logging.getLogger(__name__)
 
 
 def persist_event(event: dict[str, Any]) -> None:
-    """Функция атомарной записи события в PG snapshot + Redis."""
+    """
+    Функция атомарной записи события в снимок PostgreSQL и Redis
+
+    Args:
+        event (dict[str, Any]): Событие с признаками сущности
+    """
     entity_id = int(event["entity_id"])
     features = {
         "revolving_util": float(event["revolving_util"]),
@@ -35,8 +40,7 @@ def persist_event(event: dict[str, Any]) -> None:
     engine = get_engine()
     with engine.begin() as conn:
         conn.execute(
-            text(
-                """
+            text("""
                 INSERT INTO feature_store.feature_snapshot (
                     entity_id, revolving_util, debt_ratio, monthly_income, age,
                     num_open_loans, total_past_due, income_per_dependent,
@@ -57,15 +61,23 @@ def persist_event(event: dict[str, Any]) -> None:
                     high_util_flag = EXCLUDED.high_util_flag,
                     key_rate = EXCLUDED.key_rate,
                     updated_at = NOW()
-                """
-            ),
+                """),
             {"entity_id": entity_id, **features},
         )
+
     put_features(entity_id, features)
 
 
 async def consume_forever(max_messages: int | None = None) -> int:
-    """Функция consumer group: commit offset только после записи в store; poison-сообщения пропускаются."""
+    """
+    Функция чтения Kafka с коммитом смещения после записи в хранилище
+
+    Args:
+        max_messages (int | None): Лимит сообщений; None — без лимита
+
+    Returns:
+        int: Число успешно обработанных сообщений
+    """
     settings = get_settings()
     consumer = AIOKafkaConsumer(
         settings.kafka_topic,
@@ -84,9 +96,7 @@ async def consume_forever(max_messages: int | None = None) -> int:
                 await asyncio.to_thread(persist_event, event)
             except (ValueError, KeyError, TypeError):
                 # poison message: пропуск + commit, иначе consumer застрянет навсегда
-                logger.exception(
-                    "poison message skipped partition=%s offset=%s", msg.partition, msg.offset
-                )
+                logger.exception("poison message skipped partition=%s offset=%s", msg.partition, msg.offset)
                 await consumer.commit({tp: msg.offset + 1})
                 continue
             await consumer.commit({tp: msg.offset + 1})
@@ -96,11 +106,12 @@ async def consume_forever(max_messages: int | None = None) -> int:
                 break
     finally:
         await consumer.stop()
+
     return processed
 
 
 def main() -> None:
-    """Точка входа consumer."""
+    """Функция запуска CLI потребителя Kafka"""
     parser = argparse.ArgumentParser()
     parser.add_argument("--max-messages", type=int, default=None)
     args = parser.parse_args()

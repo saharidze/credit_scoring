@@ -1,4 +1,4 @@
-"""Модуль обогащения ключевой ставкой (web scrape / fallback)."""
+"""Модуль обогащения ключевой ставкой ЦБ"""
 
 from __future__ import annotations
 
@@ -10,13 +10,20 @@ from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
-# CBR key rate page (public)
 CBR_URL = "https://www.cbr.ru/hd_base/KeyRate/"
 DEFAULT_KEY_RATE = 16.0
 
 
 def fetch_key_rate(timeout: float = 10.0) -> float:
-    """Функция получения ключевой ставки ЦБ РФ со страницы или fallback."""
+    """
+    Функция получения ключевой ставки ЦБ РФ со страницы или запасного значения
+
+    Args:
+        timeout (float): Таймаут HTTP-запроса в секундах
+
+    Returns:
+        float: Ключевая ставка в процентах
+    """
     try:
         response = requests.get(
             CBR_URL,
@@ -31,6 +38,8 @@ def fetch_key_rate(timeout: float = 10.0) -> float:
             value = float(raw.replace(",", "."))
             if 0 < value < 40:
                 return value
-    except Exception:
+
+    except Exception:  # pylint: disable=broad-exception-caught
         logger.exception("key_rate scrape failed, using default")
+
     return DEFAULT_KEY_RATE

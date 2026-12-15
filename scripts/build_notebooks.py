@@ -1,4 +1,4 @@
-"""Модуль генерации Jupyter-ноутбуков по блокам задания."""
+"""Модуль генерации Jupyter-ноутбуков по блокам задания"""
 
 from __future__ import annotations
 
@@ -10,6 +10,14 @@ NB_DIR = ROOT / "notebooks"
 
 
 def nb(cells: list[tuple[str, str]]) -> dict:
+    """Функция сборки структуры Jupyter-ноутбука из ячеек
+
+    Args:
+        cells (list[tuple[str, str]]): Список пар вида ячейки и её исходного текста
+
+    Returns:
+        dict: Документ ноутбука в формате nbformat
+    """
     out_cells = []
     for kind, source in cells:
         src = source.strip("\n") + "\n"
@@ -47,12 +55,19 @@ def nb(cells: list[tuple[str, str]]) -> dict:
 
 
 def write(name: str, cells: list[tuple[str, str]]) -> None:
+    """Функция записи ноутбука в каталог notebooks
+
+    Args:
+        name (str): Имя файла ноутбука
+        cells (list[tuple[str, str]]): Список пар вида ячейки и её исходного текста
+    """
     path = NB_DIR / name
     path.write_text(json.dumps(nb(cells), ensure_ascii=False, indent=2), encoding="utf-8")
     print("wrote", path)
 
 
 def main() -> None:
+    """Функция генерации четырёх ноутбуков задания"""
     NB_DIR.mkdir(parents=True, exist_ok=True)
 
     write(
@@ -62,7 +77,8 @@ def main() -> None:
                 "markdown",
                 """# 01. Подготовка данных — Give Me Some Credit
 
-Загрузка, EDA, очистка, слои raw/cleaned/features. Цель: понять дисбаланс `SeriousDlqin2yrs` и подготовить признаки для скоринга.""",
+Загрузка, EDA, очистка, слои raw/cleaned/features. """
+                + "Цель: понять дисбаланс `SeriousDlqin2yrs` и подготовить признаки для скоринга.",
             ),
             (
                 "code",
@@ -225,7 +241,8 @@ from src.models.train import train_and_select
 summary = train_and_select(limit=None, include_svm=False)
 print("best", summary["best_model"], "auc", summary["best_auc"])
 for name, metrics in summary["results"].items():
-    print(name, {k: round(v, 4) if isinstance(v, float) else v for k, v in metrics.items() if k != "fairness"})""",
+    print(name, {k: round(v, 4) if isinstance(v, float) else v for k, v in metrics.items() """
+                + """if k != "fairness"})""",
             ),
             (
                 "markdown",

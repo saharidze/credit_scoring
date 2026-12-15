@@ -1,8 +1,9 @@
-"""QA: артефакт модели, AUC и латентность инференса."""
+"""Модуль проверки артефакта модели, AUC и латентности инференса"""
 
 import json
 from pathlib import Path
 
+import joblib
 import numpy as np
 import pandas as pd
 import pytest
@@ -24,6 +25,7 @@ needs_model = pytest.mark.skipif(not MODEL_PATH.exists(), reason="model.joblib �
 
 @needs_model
 def test_real_model_bundle_loads_with_required_keys() -> None:
+    """Функция проверки ключей загруженного бандла модели"""
     bundle = load_model_bundle(MODEL_PATH)
     assert bundle["feature_columns"] == FEATURE_COLUMNS
     assert hasattr(bundle["model"], "predict_proba")
@@ -32,6 +34,11 @@ def test_real_model_bundle_loads_with_required_keys() -> None:
 
 @needs_model
 def test_real_model_predict_proba_one_in_range_and_fast(monkeypatch) -> None:
+    """Функция проверки диапазона и скорости вероятности реальной модели
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Подмена загрузки бандла модели
+    """
     bundle = load_model_bundle(MODEL_PATH)
     monkeypatch.setattr("src.models.train.load_model_bundle", lambda: bundle)
     low_risk = {c: 0.0 for c in FEATURE_COLUMNS} | {"age": 50, "monthly_income": 9000}
@@ -54,6 +61,7 @@ def test_real_model_predict_proba_one_in_range_and_fast(monkeypatch) -> None:
 
 @pytest.mark.skipif(not METRICS_PATH.exists(), reason="metrics.json отсутствует")
 def test_recorded_best_auc_above_threshold() -> None:
+    """Функция проверки записанного AUC выше порога"""
     metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
     assert metrics["best_auc"] >= MIN_AUC
     assert metrics["best_auc"] == max(
@@ -64,6 +72,7 @@ def test_recorded_best_auc_above_threshold() -> None:
 @needs_model
 @pytest.mark.skipif(not FEATURES_PATH.exists(), reason="features.parquet отсутствует")
 def test_real_model_auc_on_features_sample() -> None:
+    """Функция проверки AUC реальной модели на выборке признаков"""
     bundle = load_model_bundle(MODEL_PATH)
     full = pd.read_parquet(FEATURES_PATH)
     frame = full.sample(n=min(20000, len(full)), random_state=0)
@@ -72,6 +81,11 @@ def test_real_model_auc_on_features_sample() -> None:
 
 
 def test_predict_proba_one_real_estimator_latency(monkeypatch) -> None:
+    """Функция проверки латентности инференса линейной модели
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Подмена загрузки бандла модели
+    """
     rng = np.random.default_rng(0)
     x = rng.normal(size=(500, len(FEATURE_COLUMNS)))
     y = (x[:, 0] > 0).astype(int)
@@ -84,6 +98,11 @@ def test_predict_proba_one_real_estimator_latency(monkeypatch) -> None:
 
 
 def test_predict_proba_one_missing_feature_raises(monkeypatch) -> None:
+    """Функция проверки ошибки при отсутствии признака
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Подмена загрузки бандла модели
+    """
     bundle = {"model": object(), "feature_columns": FEATURE_COLUMNS, "model_name": "x"}
     monkeypatch.setattr("src.models.train.load_model_bundle", lambda: bundle)
     with pytest.raises(KeyError):
@@ -91,8 +110,11 @@ def test_predict_proba_one_missing_feature_raises(monkeypatch) -> None:
 
 
 def test_load_model_bundle_missing_keys_raises(tmp_path) -> None:
-    import joblib
+    """Функция проверки ошибки бандла без обязательных ключей
 
+    Args:
+        tmp_path (Path): Временный каталог pytest
+    """
     path = tmp_path / "bad.joblib"
     joblib.dump({"model": object()}, path)
     with pytest.raises(ValueError, match="missing keys"):
