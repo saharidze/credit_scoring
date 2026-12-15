@@ -31,3 +31,10 @@ data/processed/*.pkl
 dist/
 build/
 .claude/
+docs/defense_prep.md
+docs/qa.md
+docs/theory_qa.md
+docs/speaker_notes.md
+docs/presentation_opus.md
+docs/style_blueprint_ref.jpg
+docs/template.pptx
