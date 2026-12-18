@@ -515,11 +515,11 @@ def load_speaker_notes() -> list[str]:
     """Функция чтения текста доклада по слайдам из speaker_notes.md
 
     Returns:
-        list[str]: Тексты секций «## N» по порядку слайдов
+        list[str]: Тексты секций «## Слайд N» по порядку слайдов, сноски в виде [N]
     """
     sections = SPEAKER_NOTES.read_text(encoding="utf-8").split("\n## ")[1:]
-    notes = [re.sub(r"^\[\^(\d+)\]:", r"[\1]", s.split("\n", 1)[1].strip(), flags=re.M) for s in sections]
-    return [re.sub(r"\[\^(\d+)\]", r"[\1]", note) for note in notes]
+    notes = [re.sub(r"^###### (\d+)\n", r"[\1] ", s.split("\n", 1)[1].strip(), flags=re.M) for s in sections]
+    return [re.sub(r"\[\[(\d+)\]\]\(#\d+\)", r"[\1]", note) for note in notes]
 
 
 def num(value: float, digits: int = 2) -> str:
