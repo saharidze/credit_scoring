@@ -5,10 +5,12 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 
 from src.etl_pipeline import (
+    TRUNCATE_LAYERS_SQL,
     load_cleaned_to_postgres,
     load_enriched_to_postgres,
     load_features_to_postgres,
     load_raw_to_postgres,
+    run_etl,
 )
 
 
@@ -89,3 +91,31 @@ def test_load_enriched(_raw, _rate) -> None:
         _rate (MagicMock): Подмена ключевой ставки
     """
     assert load_enriched_to_postgres(_engine(), key_rate=16.0) == 2
+
+
+def test_run_etl_truncates_layers_before_load() -> None:
+    """Функция проверки очистки слоёв перед повторной заливкой ETL"""
+    engine = _engine()
+    calls: list[str] = []
+    conn = engine.begin.return_value.__enter__.return_value
+    conn.execute.side_effect = lambda sql: calls.append(str(sql))
+
+    def loader(*_args, **_kwargs) -> int:
+        calls.append("load")
+        return 2
+
+    with (
+        patch("src.etl_pipeline.apply_schema"),
+        patch("src.etl_pipeline.get_engine", return_value=engine),
+        patch("src.etl_pipeline.load_raw_to_postgres", side_effect=loader),
+        patch("src.etl_pipeline.load_cleaned_to_postgres", side_effect=loader),
+        patch("src.etl_pipeline.load_features_to_postgres", side_effect=loader),
+        patch("src.etl_pipeline.load_enriched_to_postgres", side_effect=loader),
+        patch("src.etl_pipeline.load_raw_frame", side_effect=_frame),
+        patch("src.etl_pipeline.build_features"),
+    ):
+        counts = run_etl(limit=2, skip_download=True)
+
+    assert counts == {"raw": 2, "cleaned": 2, "features": 2, "enriched": 2}
+    assert calls[0] == TRUNCATE_LAYERS_SQL
+    assert calls[1:5] == ["load"] * 4

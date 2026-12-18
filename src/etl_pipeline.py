@@ -30,6 +30,10 @@ RAW_COLUMNS = [
     "number_of_time_60_89_days_past_due_not_worse",
     "number_of_dependents",
 ]
+TRUNCATE_LAYERS_SQL = (
+    "TRUNCATE raw.credit_applications, cleaned.credit_applications, "
+    "features.credit_features, enriched.credit_features"
+)
 
 
 def load_raw_to_postgres(engine: Engine, limit: int | None = None) -> int:
@@ -201,6 +205,8 @@ def run_etl(limit: int | None = None, skip_download: bool = False) -> dict[str, 
 
     apply_schema()
     engine = get_engine()
+    with engine.begin() as conn:
+        conn.execute(text(TRUNCATE_LAYERS_SQL))
     counts = {
         "raw": load_raw_to_postgres(engine, limit=limit),
         "cleaned": load_cleaned_to_postgres(engine, limit=limit),

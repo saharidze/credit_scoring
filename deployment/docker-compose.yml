@@ -76,7 +76,6 @@ services:
     build:
       context: ..
       dockerfile: deployment/Dockerfile
-    profiles: ["tools"]
     environment:
       DATABASE_URL: postgresql+psycopg2://credit:credit@postgres:5432/credit_scoring
       POSTGRES_HOST: postgres
@@ -90,22 +89,20 @@ services:
     build:
       context: ..
       dockerfile: deployment/Dockerfile
-    profiles: ["tools"]
     environment:
       DATABASE_URL: postgresql+psycopg2://credit:credit@postgres:5432/credit_scoring
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       kafka:
         condition: service_healthy
-      postgres:
-        condition: service_healthy
+      etl:
+        condition: service_completed_successfully
     command: ["python", "-m", "streaming.producer", "--limit", "100"]
 
   streaming-consumer:
     build:
       context: ..
       dockerfile: deployment/Dockerfile
-    profiles: ["tools"]
     environment:
       DATABASE_URL: postgresql+psycopg2://credit:credit@postgres:5432/credit_scoring
       REDIS_HOST: redis
@@ -117,6 +114,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      etl:
+        condition: service_completed_successfully
     command: ["python", "-m", "streaming.consumer", "--max-messages", "100"]
 
 volumes:
